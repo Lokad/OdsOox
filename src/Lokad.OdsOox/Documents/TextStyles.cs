@@ -326,8 +326,13 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NearestFormattedNamedParagraph { get; set; }
     public TextStyleDefinition? ObservedWidowControlOwner { get; set; }
     public bool HasDerivedParagraphStyle { get; set; }
-    public bool RequiresContextualParagraphAlias { get; set; }
+    public TextStyleDefinition? ContextualNextSource { get; set; }
+    public bool HasMultipleContextualNextSources { get; set; }
+    public bool RequiresLocalContextualParagraphAlias { get; set; }
+    public bool RequiresContextualParagraphAlias => RequiresLocalContextualParagraphAlias || ContextualNextSource is not null;
     public bool UsesIndependentAuthoredContextualSpacing { get; set; }
+    public bool UsesNamedContextualNextGeometry { get; set; }
+    public bool HasContextualNextDirectBodyUse { get; set; }
     public bool HasShareableContextualSibling { get; set; }
     public bool HasContextualResetSibling { get; set; }
     public bool IsUsedByBodyParagraph { get; set; }
@@ -682,7 +687,8 @@ internal sealed class TextStyles : IDisposable
                 var part = context.Part; context.Part = value.Part;
                 if (FindNamed(true, value.Next) is { } next && ParagraphFormat(next).Paragraph.ContextualSpacing == true)
                 {
-                    next.RequiresContextualParagraphAlias = true;
+                    if (next.ContextualNextSource is null) { next.ContextualNextSource = value; }
+                    else { next.HasMultipleContextualNextSources = true; }
                     UseContextualSpacing();
                 }
                 context.Part = part;
@@ -815,7 +821,7 @@ internal sealed class TextStyles : IDisposable
     private bool hasWidowControlChildRequiringAuthoredContext;
     public bool PreserveNamedWidowControl { get; set; }
 
-    public void ObserveWidowControlStyles(string? name, bool nonemptyElement)
+    public void ObserveWidowControlStyles(string? name, bool nonemptyElement, bool hasMarkerStyle)
     {
         if (name is null || LookupParagraph(name, false) is not { } child) { return; }
         child.IsUsedByBodyParagraph = true;
@@ -826,11 +832,12 @@ internal sealed class TextStyles : IDisposable
             {
                 if (child.Patch.Paragraph.ContextualSpacing == false) { namedParent.HasContextualResetSibling = true; }
                 else if (IsShareableContextualSibling(child, namedParent)) { namedParent.HasShareableContextualSibling = true; }
-                else { namedParent.RequiresContextualParagraphAlias = true; }
+                else { namedParent.RequiresLocalContextualParagraphAlias = true; }
             }
             return;
         }
         child.IsUsedByNonemptyNamedBodyParagraph |= nonemptyElement;
+        child.HasContextualNextDirectBodyUse |= hasMarkerStyle;
     }
 
     private static bool IsShareableContextualSibling(TextStyleDefinition child, TextStyleDefinition parent)
@@ -948,14 +955,14 @@ internal sealed class TextStyles : IDisposable
         => child.Patch.Paragraph.FirstLine is < 0
             || owner is { Left: > 0 } or { LineSpacing.Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast };
 
-    public void PrepareWidowContextualGroups()
+    public void PrepareWidowContextualGroups(bool allowsNamedContextualNext)
     {
         if (!PreserveNamedWidowControl) { return; }
         foreach (var use in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (use.HasShareableContextualSibling && use.HasContextualResetSibling)
-            { use.RequiresContextualParagraphAlias = true; }
+            { use.RequiresLocalContextualParagraphAlias = true; }
             if (use.IsUsedByNonemptyNamedBodyParagraph) { BindObservedWidowControlOwner(use); }
         }
         if (!HasContextualSpacing) { return; }
@@ -963,7 +970,15 @@ internal sealed class TextStyles : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!use.IsUsedByBodyParagraph || ParagraphFormat(use).Paragraph.ContextualSpacing != true) { continue; }
-            use.UsesIndependentAuthoredContextualSpacing = HasIndependentContextualOwner(use);
+            if (HasIndependentContextualOwner(use, allowsNamedContextualNext, out var nextSource))
+            {
+                use.UsesIndependentAuthoredContextualSpacing = true;
+                if (nextSource is not null)
+                {
+                    use.UsesNamedContextualNextGeometry = true;
+                    nextSource.UsesNamedContextualNextGeometry = true;
+                }
+            }
             if (use.UsesIndependentAuthoredContextualSpacing || !hasWidowControlChildRequiringAuthoredContext
                 || UsesAuthoredWidowContextualSpacing(use)) { continue; }
             var common = CommonParagraphStyle(use);
@@ -984,18 +999,21 @@ internal sealed class TextStyles : IDisposable
     }
 
     // Word can lose inherited fixed layout on reopen when a contextual paragraph uses a synthetic style.
-    // Use the authored identity only when it has its own margins and no other style needs its alias.
-    private bool HasIndependentContextualOwner(TextStyleDefinition definition)
-        => definition is
+    // A qualified incoming next edge can use the authored identity as well.
+    private bool HasIndependentContextualOwner(TextStyleDefinition definition, bool allowsNamedContextualNext,
+        out TextStyleDefinition? nextSource)
+    {
+        nextSource = null;
+        if (definition is not
             {
                 Key.Scope: TextStyleScope.Named, Next: null, IsUsedByNonemptyNamedBodyParagraph: true,
-                RequiresContextualParagraphAlias: false, HasDerivedParagraphStyle: false,
+                RequiresLocalContextualParagraphAlias: false, HasDerivedParagraphStyle: false,
                 Patch.Paragraph: { Before: > 0, After: > 0, ContextualSpacing: true, Right: < 0, FirstLine: < 0,
                     AutomaticFirstLineIndent: false, LineSpacing: { Rule: WordLineSpacingRule.Auto,
                         Value: 240, HasCompetingLeading: false } line } local
             }
-            && SourceDefault.Paragraph.ContextualSpacing != true
-            && definition.Patch == WordStyleFormat.Empty with
+            || SourceDefault.Paragraph.ContextualSpacing == true
+            || definition.Patch != WordStyleFormat.Empty with
             {
                 Paragraph = new()
                 {
@@ -1003,10 +1021,34 @@ internal sealed class TextStyles : IDisposable
                     FirstLine = local.FirstLine, AutomaticFirstLineIndent = false, LineSpacing = line
                 }
             }
-            && FindNamed(true, definition.Parent) is { IsUsedByNonemptyNamedBodyParagraph: true } parent
-            && parent.Patch == WordStyleFormat.Empty && NamedWidowControlOwner(parent).Owner is null
-            && ParagraphFormat(parent).Paragraph.LineSpacing is
-                { Rule: WordLineSpacingRule.Exact, Value: > 0, HasCompetingLeading: false };
+            || FindNamed(true, definition.Parent) is not { IsUsedByNonemptyNamedBodyParagraph: true } parent
+            || parent.Patch != WordStyleFormat.Empty || NamedWidowControlOwner(parent).Owner is not null)
+        { return false; }
+        var inherited = ParagraphFormat(parent);
+        if (inherited.Paragraph.LineSpacing is not { Rule: WordLineSpacingRule.Exact, Value: > 0, HasCompetingLeading: false })
+        { return false; }
+        if (definition.ContextualNextSource is not { } source) { return true; }
+        // The next link is style-wide. Keep the alias when any observed use
+        // needs a direct paragraph copy of the geometry.
+        if (!allowsNamedContextualNext || definition.HasMultipleContextualNextSources
+            || definition.HasContextualNextDirectBodyUse || source.HasContextualNextDirectBodyUse
+            || !SupportsNamedLineGeometry(inherited)
+            || source is not
+            {
+                Key.Scope: TextStyleScope.Named, IsUsedByNonemptyNamedBodyParagraph: true, HasDerivedParagraphStyle: false,
+                Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.Auto, Value: 192, HasCompetingLeading: false } sourceLine
+            }
+            || source.Parent != definition.Parent
+            || source.Patch != WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = sourceLine } }
+            || inherited.Paragraph is not { Left: > 0, Right: > 0, FirstLine: < 0, AutomaticFirstLineIndent: false,
+                KeepLines: true, KeepNext: true, Widows: 2, Orphans: 2 }
+            || inherited.Paragraph.FirstLine < -inherited.Paragraph.Left
+            || local.FirstLine < -inherited.Paragraph.Left)
+        { return false; }
+
+        nextSource = source;
+        return true;
+    }
 
     public bool UsesAuthoredWidowContextualSpacing(TextStyleDefinition? definition)
         => definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.ContextualSpacing: true,

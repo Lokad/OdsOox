@@ -315,7 +315,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !contentNeeds.NonBodyParagraphs && !contentNeeds.Lists && !contentNeeds.Regions && !contentNeeds.HasTableOrDrawing
             && !pages.Stories.Any && !Notes.HasBodies(false) && !Notes.HasBodies(true)
             && pages.LineNumbering?.Enabled != true;
-        styles.PrepareWidowContextualGroups();
+        styles.PrepareWidowContextualGroups(!layouts.HasSnappedLineSpacing);
         if (settings.FootnotesAtPageEnd && Notes.HasBodies(false) && layouts.HasLocalColumns)
         {
             if (layouts.HasMultiColumnPages)
@@ -431,7 +431,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
             if (!document && HasWriterBuiltInStyleProfile && source.Reader.Depth == 3 && source.Is(OdfPackage.Text, "p"))
-            { styles.ObserveWidowControlStyles(source.Reader.GetAttribute("style-name", OdfPackage.Text), !source.Reader.IsEmptyElement); }
+            {
+                styles.ObserveWidowControlStyles(source.Reader.GetAttribute("style-name", OdfPackage.Text),
+                    !source.Reader.IsEmptyElement, source.Reader.GetAttribute("marker-style-name", OdfPackage.LibreOfficeExtension) is not null);
+            }
             drawingPolicies?.Observe(source, document, bodyStory, groupMember);
             if (context.AllowsLossy && !document)
             {
@@ -975,6 +978,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var (widowOwner, widowPathIndents, _) = (nativeDefinition == definition || sharedContextualStyle || directMarginParent is not null)
             && nativeDefinition is not null && namedWidowBody && markFont is null
                 ? styles.NamedWidowControlOwner(nativeDefinition) : default;
+        // Writer can copy the predecessor's direct indent to the next paragraph and
+        // materialize a direct contextual flag as fixed margins when resaving.
+        var usesNamedContextualNext = namedWidowBody && !commentBody && historicalEnd is null
+            && !layouts.HasSnappedLineSpacing && markFont is null && definition == nativeDefinition
+            && definition is { Key.Scope: TextStyleScope.Named, UsesNamedContextualNextGeometry: true }
+            && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
+                == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
+        var usesNamedContextualDestination = usesNamedContextualNext && contextual
+            && !useContextualAlias && format.Paragraph.ContextualSpacing == nativeBase.ContextualSpacing
+            && format.Paragraph.LineSpacing == nativeBase.LineSpacing && margins is (null, null);
         var inheritsNamedWidowControl = widowOwner is not null && paragraphFont.Size == widowOwner.Patch.Run.Size;
         // A direct left or first-line value can make Writer materialize the whole indent group,
         // including the right side. Keep the complete group with its named owners.
@@ -985,8 +998,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && TextStyles.UsesLiveWidowPathLineSpacing(widowOwner)
             && format.Paragraph.LineSpacing == nativeBase.LineSpacing;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine || inheritsWidowPathLine,
-            usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents || inheritsWidowPathIndents,
+            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition),
+            inheritsNamedLine || usesLocalNoteLine || inheritsWidowPathLine || usesNamedContextualDestination,
+            usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents || inheritsWidowPathIndents
+                || usesNamedContextualNext && (!contextual || usesNamedContextualDestination),
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))
         {
@@ -999,7 +1014,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedTabs = usesNamedTabs || ordinaryBody && !pages.HasUnmappedPageWritingMode && HasWriterBuiltInStyleProfile
                 && WriterBodyFormattingDefaults.KeepsAbsoluteHangingTab(styles, definition, format),
             InheritsNamedContextualSpacing = inheritsNamedNoteMargins || inheritsNamedGridMargins
-                || inheritsNamedCellLine && hasNamedCellMargins
+                || usesNamedContextualDestination || inheritsNamedCellLine && hasNamedCellMargins
                 || inheritsNamedWidowControl && !useContextualAlias && definition?.Patch.Paragraph is
                     { KeepLines: true, Before: >= 0, After: >= 0, ContextualSpacing: not null },
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,

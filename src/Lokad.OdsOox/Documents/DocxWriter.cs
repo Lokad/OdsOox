@@ -511,7 +511,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             async Task WriteNextStyleAsync(TextStyleDefinition? next)
             {
                 if (next is null) { return; }
-                var id = styles.ParagraphFormat(next).Paragraph.ContextualSpacing == true ? ContextualStyleId(next.Id) : next.Id;
+                var id = !next.UsesNamedContextualNextGeometry && styles.ParagraphFormat(next).Paragraph.ContextualSpacing == true
+                    ? ContextualStyleId(next.Id) : next.Id;
                 await Value(writer, "next", id).ConfigureAwait(false);
             }
 

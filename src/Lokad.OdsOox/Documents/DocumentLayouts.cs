@@ -240,7 +240,11 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             if (jump == "nextColumn")
             {
                 if (table) { context.Unsupported("A column break immediately before a table has no qualified mapping and is omitted."); }
-                else { AdmitBoundary(); columnBreaks.Add(xml.Position); }
+                else
+                {
+                    AdmitBoundary(); columnBreaks.Add(xml.Position);
+                    if (definition is not null) { definition.HasContextualNextDirectBodyUse = true; }
+                }
                 jump = null;
             }
             var number = jump == "nextPage" && format.Paragraph.PageNumber is >= 0 ? format.Paragraph.PageNumber : null;
@@ -256,6 +260,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 // A page break does not end a section. Keeping the existing section
                 // also leaves an authored empty preceding paragraph as a counted line.
                 AdmitBoundary(); pageBreaks.Add(xml.Position); jump = null; enabled = true;
+                if (definition is not null) { definition.HasContextualNextDirectBodyUse = true; }
                 if (plainParagraphPageFlow && before == "nextPage" && definition?.NamedPageBreakOwner is { } owner)
                 {
                     owner.HasPlannedNamedPageBreak = true;

@@ -1424,6 +1424,169 @@ public sealed class DocumentKeepLinesTests
         static string? Before(XElement style) => (string?)style.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before");
     }
 
+    [Theory]
+    [InlineData("one sibling", true)]
+    [InlineData("equal direct indent", false)]
+    [InlineData("different direct indent", false)]
+    [InlineData("named predecessor indent", false)]
+    [InlineData("second incoming edge", false)]
+    [InlineData("different parent", false)]
+    [InlineData("marked predecessor use", false)]
+    [InlineData("marked recipient use", false)]
+    [InlineData("incoming page break", false)]
+    [InlineData("inherited relative tab", false)]
+    public async Task ContextualFollowStyleKeepsOnlyQualifiedNamedGeometry(string scenario, bool authored)
+    {
+        var local = scenario switch
+        {
+            "equal direct indent" => "-5pt",
+            "different direct indent" => "-7pt",
+            _ => null
+        };
+        var predecessor = local is null ? "Predecessor" : "Direct";
+        const string marker = """
+             xmlns:lo="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" lo:marker-style-name="Marker"
+            """;
+        var markedPredecessor = scenario == "marked predecessor use"
+            ? $"""<text:p text:style-name="Predecessor" {marker}>marked predecessor</text:p>""" : "";
+        var recipientMarker = scenario == "marked recipient use" ? marker : "";
+        var pageBoundary = scenario == "incoming page break"
+            ? """<text:p text:style-name="BreakAfter">page boundary</text:p>""" : "";
+        var body = $"""
+            <text:p text:style-name="Fixed">fixed owner</text:p>
+            <text:p text:style-name="Deep">independent fixed branch</text:p>
+            <text:p text:style-name="Context" {recipientMarker}>named contextual recipient</text:p>
+            {pageBoundary}
+            <text:p text:style-name="{predecessor}">ordinary predecessor</text:p>
+            {markedPredecessor}
+            """;
+        var automatic = local is null ? "" : $"""
+            <style:style style:name="Direct" style:family="paragraph" style:parent-style-name="Predecessor">
+              <style:paragraph-properties fo:text-indent="{local}" style:auto-text-indent="false"/>
+            </style:style>
+            """;
+        var alternate = scenario == "different parent"
+            ? """<style:style style:name="Alternate" style:family="paragraph" style:parent-style-name="Deep"/>"""
+            : "";
+        var parent = scenario == "different parent" ? "Alternate" : "Deep";
+        var competing = scenario == "second incoming edge" ? """
+            <style:style style:name="Second" style:family="paragraph" style:parent-style-name="Deep" style:next-style-name="Context">
+              <style:paragraph-properties fo:line-height="80%"/>
+            </style:style>
+            """ : "";
+        if (scenario is "marked predecessor use" or "marked recipient use")
+        {
+            automatic += """
+                <style:style style:name="Marker" style:family="text">
+                  <style:text-properties fo:font-weight="bold"/>
+                </style:style>
+                """;
+        }
+        var breakStyle = scenario == "incoming page break" ? """
+            <style:style style:name="BreakAfter" style:family="paragraph">
+              <style:paragraph-properties fo:break-after="page"/>
+            </style:style>
+            """ : "";
+        var ownGeometry = scenario == "named predecessor indent" ? " fo:margin-right=\"8pt\"" : "";
+        var tabs = scenario == "inherited relative tab" ? """
+            <style:tab-stops><style:tab-stop style:position="36pt" style:type="left"/></style:tab-stops>
+            """ : "";
+        using var source = Package(body, automatic, Styles($"""
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Fixed" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-together="always" fo:keep-with-next="always" fo:widows="2" fo:orphans="2"
+                fo:margin-left="15pt" fo:margin-right="9pt" fo:line-height="36pt" fo:text-indent="-5pt" style:auto-text-indent="false">
+                {tabs}
+              </style:paragraph-properties>
+            </style:style>
+            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Fixed"/>
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Bridge"/>
+            <style:style style:name="Context" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="true"
+                fo:margin-right="-18pt" fo:text-indent="-4pt" style:auto-text-indent="false" fo:line-height="100%"/>
+            </style:style>
+            <style:style style:name="Predecessor" style:family="paragraph" style:parent-style-name="{parent}" style:next-style-name="Context">
+              <style:paragraph-properties fo:line-height="80%"{ownGeometry}/>
+            </style:style>
+            {alternate}
+            {competing}
+            {breakStyle}
+            """));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var context = Style(definitions, "Context");
+        var nativeId = Id(context);
+        var alias = definitions.Descendants(W + "style").SingleOrDefault(s => Id(s) == "C" + nativeId);
+        Assert.Equal(authored, alias is null);
+        var effective = alias is null ? nativeId : Id(alias);
+        Assert.Equal(effective, (string?)Style(definitions, "Predecessor").Element(W + "next")?.Attribute(W + "val"));
+        var recipient = Paragraph(document, "named contextual recipient");
+        Assert.Equal(effective, Value(recipient, "pStyle"));
+        Assert.Equal("1", Value(context, "contextualSpacing"));
+        Assert.Equal("100", Property(context, "spacing", "before"));
+        Assert.Equal("140", Property(context, "spacing", "after"));
+        Assert.Equal("80", Property(context, "ind", "hanging"));
+        var preceding = Paragraph(document, "ordinary predecessor");
+        if (authored)
+        {
+            Assert.Null(recipient.Element(W + "pPr")?.Element(W + "ind"));
+            Assert.Null(recipient.Element(W + "pPr")?.Element(W + "spacing"));
+            Assert.Null(Value(recipient, "contextualSpacing"));
+            Assert.Null(preceding.Element(W + "pPr")?.Element(W + "ind"));
+            Assert.Equal("100", Property(Style(definitions, "Predecessor"), "ind", "hanging"));
+        }
+        else
+        {
+            Assert.Equal("80", Property(recipient, "ind", "hanging"));
+            Assert.Equal("1", Value(recipient, "contextualSpacing"));
+            Assert.Equal(local == "-7pt" ? "140" : "100", Property(preceding, "ind", "hanging"));
+        }
+
+        if (scenario == "named predecessor indent")
+        {
+            Assert.Equal("160", Property(preceding, "ind", "right"));
+            Assert.Equal("160", Property(Style(definitions, "Predecessor"), "ind", "right"));
+        }
+        if (scenario is "marked predecessor use" or "marked recipient use")
+        {
+            var marked = scenario == "marked predecessor use" ? Paragraph(document, "marked predecessor") : recipient;
+            Assert.Equal("1", (string?)marked.Element(W + "pPr")?.Element(W + "rPr")?
+                .Element(W + "b")?.Attribute(W + "val"));
+            Assert.Equal(scenario == "marked predecessor use" ? "100" : "80", Property(marked, "ind", "hanging"));
+        }
+        if (scenario == "incoming page break")
+        {
+            Assert.Equal("1", Value(preceding, "pageBreakBefore"));
+        }
+        if (scenario == "inherited relative tab")
+        {
+            var stop = Assert.Single(recipient.Descendants(W + "tab"), tab => (string?)tab.Attribute(W + "val") == "left");
+            Assert.Equal("1020", (string?)stop.Attribute(W + "pos"));
+        }
+
+        var fixedBranch = Paragraph(document, "independent fixed branch");
+        var deep = Style(definitions, "Deep");
+        var bridge = Style(definitions, "Bridge");
+        var fixedOwner = Style(definitions, "Fixed");
+        Assert.Equal(Id(deep), Value(fixedBranch, "pStyle"));
+        Assert.Equal(Id(bridge), (string?)deep.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(fixedOwner), (string?)bridge.Element(W + "basedOn")?.Attribute(W + "val"));
+        XElement[] chain = [fixedBranch, deep, bridge, fixedOwner];
+        Assert.Equal("720", Effective("spacing", "line"));
+        Assert.Equal("exact", Effective("spacing", "lineRule"));
+        Assert.Equal("300", Effective("ind", "left"));
+        Assert.Equal("180", Effective("ind", "right"));
+        Assert.Equal("100", Effective("ind", "hanging"));
+
+        string? Effective(string group, string attribute)
+            => chain.Select(node => Property(node, group, attribute)).FirstOrDefault(value => value is not null);
+
+        static string? Property(XElement x, string group, string attribute)
+            => (string?)x.Element(W + "pPr")?.Element(W + group)?.Attribute(W + attribute);
+    }
+
     private static string Styles(string named) => "<office:styles>" + named + "</office:styles><office:master-styles/>";
     private static XElement Style(XDocument styles, string name) =>
         styles.Root!.Elements(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);
