@@ -2656,7 +2656,8 @@ public sealed class DocumentDeletionTests
 
     [Theory]
     [InlineData("endnote", "i", "four-adjacent", true)]
-    [InlineData("footnote", "1", "mixed", false)]
+    [InlineData("footnote", "1", "chain-before-pair", true)]
+    [InlineData("endnote", "i", "pair-before-chain", true)]
     [InlineData("footnote", "1", "no-trailing-margin", false)]
     public async Task StandaloneNoteDeletionDistinguishesFourAdjacentLeavesFromNeighboringShapes(
         string kind, string citation, string profile, bool retained)
@@ -2665,9 +2666,12 @@ public sealed class DocumentDeletionTests
         const string leading = "prefix ";
         var trailing = profile == "no-trailing-margin" ? "" : " suffix";
         var values = new[] { "redwood", "birch sprig", "cedar cone", "elm leaf", "maple twig", "yew" };
-        var gaps = profile == "mixed"
-            ? new[] { "", "", " and ", "", " then ", "" }
-            : new[] { " and ", " then ", "", "", "", "" };
+        var gaps = profile switch
+        {
+            "chain-before-pair" => new[] { "", "", " and ", "", " then ", "" },
+            "pair-before-chain" => new[] { " and ", "", " then ", "", "", "" },
+            _ => new[] { " and ", " then ", "", "", "", "" }
+        };
         var ranges = Enumerable.Range(0, values.Length)
             .Select(index => BookmarkRange("Leaf" + index, values[index]) + gaps[index]);
         var authored = leading + string.Concat(ranges) + trailing;
@@ -2700,7 +2704,10 @@ public sealed class DocumentDeletionTests
             {
                 var offset = 1 + 2 * index;
                 AssertNoteDeletionBookmarkRange(marks[offset], marks[offset + 1], "Leaf" + index, values[index]);
-                if (index is >= 2 and <= 4) { Assert.Same(marks[offset + 2], marks[offset + 1].NextNode); }
+                if (index + 1 < values.Length)
+                {
+                    Assert.Equal(gaps[index].Length == 0, ReferenceEquals(marks[offset + 2], marks[offset + 1].NextNode));
+                }
             }
         });
     }
