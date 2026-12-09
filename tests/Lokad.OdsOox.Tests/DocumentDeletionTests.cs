@@ -2653,6 +2653,54 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("footnote", "1", 3, true)]
+    [InlineData("endnote", "i", 4, false)]
+    public async Task StandaloneNoteDeletionRetainsThreeDisjointTouchingBookmarkPairs(
+        string kind, string citation, int pairCount, bool retained)
+    {
+        const string sharedBoundary = "attach text inserted at a shared note bookmark boundary";
+        const string betweenPairs = " and ";
+        var left = new[] { "redwood", "birch sprig", "cedar cone", "elm leaf" };
+        var right = new[] { "maple twig", "yew", "holly sprig", "linden" };
+        var pairs = Enumerable.Range(0, pairCount).Select(index =>
+            BookmarkRange("Left" + index, left[index]) + BookmarkRange("Right" + index, right[index]));
+        var expectedText = "prefix " + string.Join(betweenPairs, left.Zip(right).Take(pairCount)
+            .Select(pair => pair.First + pair.Second)) + " suffix";
+        var historical = "<text:p>Cut " + BookmarkRange("Outer", "prefix " + string.Join(betweenPairs, pairs) + " suffix") + " end.</text:p>";
+        using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        await AssertStandaloneNoteBookmarkRefusal(strict, retained ? sharedBoundary : "no qualified history binding");
+
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        var file = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(file, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            AssertStandaloneNoteDeletionText(note, "Cut " + expectedText + " end.");
+            if (!retained)
+            {
+                AssertStandaloneNoteBookmarkOmission(note, sink, 4 * pairCount + 2);
+                return;
+            }
+
+            Assert.Contains(sharedBoundary, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Equal(4 * pairCount + 2, marks.Length);
+            Assert.Equal(2 * pairCount + 1, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", expectedText);
+            for (var index = 0; index < pairCount; index++)
+            {
+                var offset = 1 + 4 * index;
+                AssertNoteDeletionBookmarkRange(marks[offset], marks[offset + 1], "Left" + index, left[index]);
+                AssertNoteDeletionBookmarkRange(marks[offset + 2], marks[offset + 3], "Right" + index, right[index]);
+                Assert.Same(marks[offset + 2], marks[offset + 1].NextNode);
+            }
+        });
+    }
+
+    [Theory]
     [InlineData("footnote", "1", "separated", true)]
     [InlineData("endnote", "i", "reversed", true)]
     [InlineData("footnote", "1", "touching", false)]

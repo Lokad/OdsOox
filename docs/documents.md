@@ -561,7 +561,7 @@ bindings need permission.
 | --- | --- |
 | Text and spans | Plain text and adjacent/separated named text-only spans. Repeated styles follow the same edits. A sole edge range can wrap one named span with plain text when nonblank plain text remains beyond the opposite edge. |
 | Separated ranges and branches | Disjoint outer ranges need nonblank plain text between them and beyond at least one edge. Each can enclose one strictly nested range with nonblank margins at both edges. A single outer can enclose separated leaves or branches with text between siblings and at both parent edges. A single-child chain must lead to separated siblings. |
-| Touching pairs | With permission, a single outer range can have up to two touching pairs, including three adjacent leaves, when all children are leaves. Writer assigns shared-boundary insertions to the outer bookmark only. Word also puts them in the following bookmark. |
+| Touching pairs | With permission, a single outer range can have up to three touching pairs when all children are leaves. Three pairs must be disjoint. With two pairs, three adjacent leaves are supported. Writer assigns shared-boundary insertions to the outer bookmark only. Word also puts them in the following bookmark. |
 | Paint and geometry | Named color and opacity, including transparent/unspecified opacity, and inherited paragraph paint through plain descendants. A named style and parent can share or split side and fixed first-line indents. Direct run paint wins. |
 
 Acceptance removes bookmark ranges and rejection restores them. Once-used inline body deletions
