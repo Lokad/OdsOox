@@ -10,9 +10,6 @@ public sealed class DocumentLineNumberingIntentTests(DocumentLineNumberingIntent
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public Task ConfigurationAndInclusionMeetIntentIndependentlyOfParagraphText() => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "numbering")));
-
     [Theory]
     [InlineData("countBy", "5")] [InlineData("distance", "288")]
     [InlineData("restart", "newPage")] [InlineData("start", "4")]

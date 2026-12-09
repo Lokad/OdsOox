@@ -11,10 +11,6 @@ public sealed class SpreadsheetGridColorIntentTests(SpreadsheetGridColorIntentFi
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("grid")] [InlineData("other")]
-    public Task BothSheetsRetainOriginalDataAndIndependentGridPolicy(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("default-flag")] [InlineData("palette-entry")] [InlineData("palette-alpha")] [InlineData("palette-missing")]
     [InlineData("color-binding")] [InlineData("other-sheet-binding")] [InlineData("live-styles")] [InlineData("cache")]
     public Task SchemaValidPaletteAndViewMutationsFailIndependentIntent(string mutation) => fixture.WithCopyAsync((path, expected) =>

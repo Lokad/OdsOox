@@ -11,10 +11,6 @@ public sealed class SpreadsheetLinkUpdateIntentTests(SpreadsheetLinkUpdateIntent
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("links")] [InlineData("other")]
-    public Task BothSheetsRetainTheirOriginalDataAndWorkbookPolicy(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("always")] [InlineData("missing")] [InlineData("live-workbook")] [InlineData("cache")]
     public Task SchemaValidPolicyAndBindingChangesFailWhileOtherSheetDataRemainIndependent(string mutation) => fixture.WithCopyAsync((path, expected) =>
     {

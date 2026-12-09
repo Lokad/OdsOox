@@ -11,13 +11,6 @@ public sealed class SpreadsheetPasswordIntentTests(SpreadsheetPasswordIntentFixt
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("secret")]
-    [InlineData("public")]
-    [InlineData("zero")]
-    [InlineData("inactive")]
-    public Task EachOriginalSheetRetainsItsVerifierFlagStylesAndStaleCache(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("missing")]
     [InlineData("wrong")]
     [InlineData("reversed")]

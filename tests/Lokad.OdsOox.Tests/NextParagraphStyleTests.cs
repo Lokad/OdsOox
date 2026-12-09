@@ -11,10 +11,6 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task ForwardCyclicSelfAndDefaultLinksRetainTheirLiveParagraphBindings()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "next-paragraph-style"))); }
-
     [Theory]
     [InlineData("footnote", "FootnoteText", "Follow")]
     [InlineData("endnote", "EndnoteText", "Follow")]

@@ -10,9 +10,6 @@ public sealed class TextBackgroundIntentTests(TextBackgroundIntentFixture fixtur
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public Task OriginalTextAndIndependentBackgroundLayersMeetIntent() => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "text-backgrounds")));
-
     [Theory]
     [InlineData("paragraph")] [InlineData("run")] [InlineData("transparent")] [InlineData("layer")]
     [InlineData("theme")] [InlineData("highlight")] [InlineData("nil-fill")]

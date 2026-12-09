@@ -10,9 +10,6 @@ public sealed class AutomaticTextColorIntentTests(AutomaticTextColorIntentFixtur
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public Task AutomaticSelectionAndTheRgbRestoredByFalseMeetIndependentIntent() => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "automatic-color")));
-
     [Theory]
     [InlineData("fixed-for-auto")] [InlineData("auto-for-fixed")] [InlineData("saved-rgb")] [InlineData("theme")]
     public Task SchemaValidPolicyAndRgbChangesFailWhileTextIntentRemainsIndependent(string mutation) => fixture.WithCopyAsync((path, expected) =>

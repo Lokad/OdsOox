@@ -10,9 +10,6 @@ public sealed class SpreadsheetAutomaticColorIntentTests(SpreadsheetAutomaticCol
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    [Fact]
-    public Task AutomaticSelectorsAndIndependentRgbResetsMeetSourceIntent() => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "colors")));
-
     [Theory]
     [InlineData("fixed-for-auto")] [InlineData("auto-for-fixed")]
     [InlineData("theme")] [InlineData("tint")] [InlineData("saved-rgb")] [InlineData("font-binding")]

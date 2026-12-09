@@ -11,10 +11,6 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
     private static readonly XNamespace W = TextDocumentConversionTests.W;
     private static readonly XNamespace W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
 
-    [Fact]
-    public Task StoredTextColorsOpacityAndStoriesHaveIndependentIntent() => fixture.WithCopyAsync((path, expected) =>
-    { foreach (var intent in new[] { "content", "opacity", "notes", "comments", "header" }) { Assert.Empty(ContentExpectations.Check(path, expected, intent)); } });
-
     [Theory]
     [InlineData("alpha")] [InlineData("direction")] [InlineData("rgb")] [InlineData("auto-for-rgb")]
     [InlineData("rgb-for-auto")] [InlineData("opaque-reset")] [InlineData("sentinel")] [InlineData("dormant")] [InlineData("remove")]

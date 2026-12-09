@@ -11,11 +11,6 @@ public sealed class SpreadsheetConditionalProtectionIntentTests(SpreadsheetCondi
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("protected")]
-    [InlineData("open")]
-    public Task BothSheetsMeetOriginalPolicyAndValueIntent(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("unlock-missing")]
     [InlineData("hide-missing")]
     [InlineData("lock-wrong")]

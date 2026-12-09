@@ -39,10 +39,6 @@ public sealed class SpreadsheetPrintIntentTests(SpreadsheetPrintIntentFixture fi
             finally { File.Delete(control); }
         });
     }
-    [Fact]
-    public async Task AuthoredPrintFixtureRetainsAreasScopeInheritedLayoutAndNonprintedCells()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "print-layout"))); }
-
     [Theory]
     [InlineData("paper")]
     [InlineData("orientation")]

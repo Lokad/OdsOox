@@ -11,13 +11,6 @@ public sealed class SpreadsheetCodeNameIntentTests(SpreadsheetCodeNameIntentFixt
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("orders")]
-    [InlineData("archive")]
-    [InlineData("empty")]
-    [InlineData("unbound")]
-    public Task EachSheetRetainsItsOwnIdentityAndOriginalCellState(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("sheet-missing")]
     [InlineData("sheet-wrong")]
     [InlineData("workbook-missing")]

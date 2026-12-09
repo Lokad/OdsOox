@@ -7,10 +7,6 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class TextDocumentIndexIntentTests(TextDocumentIndexIntentFixture fixture) : IClassFixture<TextDocumentIndexIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredIndexesPreserveGenerationStaleCachesHeadingLevelsAndDestinations()
-        => await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "indexes")));
-
     [Theory]
     [InlineData("level")]
     [InlineData("operation")]

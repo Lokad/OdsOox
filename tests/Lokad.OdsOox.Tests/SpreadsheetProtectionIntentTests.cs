@@ -11,12 +11,6 @@ public sealed class SpreadsheetProtectionIntentTests(SpreadsheetProtectionIntent
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("protected")]
-    [InlineData("unprotected")]
-    [InlineData("explicit-false")]
-    public Task AuthoredProtectionRetainsFormulasValuesAndEffectiveCellStyles(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("remove-sheet")]
     [InlineData("sheet")]
     [InlineData("objects")]

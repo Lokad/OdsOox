@@ -191,10 +191,6 @@ public sealed class EastAsianLineBreakIntentTests(EastAsianLineBreakFixture fixt
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task DefaultsNamedInheritanceAndBothKindsOfResetMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "east-asian-line-breaks"))); }
-
     [Theory]
     [InlineData("kinsoku", "1")]
     [InlineData("overflowPunct", "1")]

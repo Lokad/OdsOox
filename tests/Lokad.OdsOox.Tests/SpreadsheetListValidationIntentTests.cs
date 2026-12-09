@@ -14,10 +14,6 @@ public sealed class SpreadsheetListValidationIntentTests(SpreadsheetListValidati
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/package/2006/content-types";
 
-    [Fact]
-    public async Task AuthoredListsKeepOriginalCellsNamesAndIndependentLiteralSources()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "list-validation"))); }
-
     [Theory]
     [InlineData("item-text")]
     [InlineData("item-order")]

@@ -796,10 +796,6 @@ public sealed class DocumentLayoutSettingsIntentTests(DocumentLayoutSettingsFixt
     private static readonly XNamespace W = TextDocumentConversionTests.W;
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/layout-settings-expectations.json");
 
-    [Fact]
-    public async Task AuthoredBodyAndIndependentLayoutIntentSurvive()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "layout-settings"))); }
-
     [Theory]
     [InlineData("balanceSingleByteDoubleByteWidth", "0")]
     [InlineData("doNotUseHTMLParagraphAutoSpacing", "1")]

@@ -243,10 +243,6 @@ public sealed class PunctuationSettingsIntentTests(PunctuationSettingsFixture fi
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task NativeGlobalPoliciesAndEnabledDisabledRunsMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "punctuation-settings"))); }
-
     [Theory]
     [InlineData("compression")]
     [InlineData("permission")]

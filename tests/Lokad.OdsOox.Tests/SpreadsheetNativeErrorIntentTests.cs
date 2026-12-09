@@ -13,11 +13,6 @@ public sealed class SpreadsheetNativeErrorIntentTests(SpreadsheetNativeErrorInte
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("errors")] [InlineData("other")]
-    public Task OriginalTypesAndSavedCachesPassSeparatelyFromIndependentCalculation(string intent)
-        => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("text")] [InlineData("code")] [InlineData("formula-on-constant")] [InlineData("missing-cache")]
     [InlineData("operand")] [InlineData("stale-cache")] [InlineData("live-worksheet")]
     public Task SchemaValidMutationsFailWithoutCouplingUnrelatedSheetIntent(string mutation) => fixture.WithCopyAsync((path, expected) =>

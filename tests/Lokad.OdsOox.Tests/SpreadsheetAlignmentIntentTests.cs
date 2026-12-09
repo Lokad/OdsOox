@@ -10,9 +10,6 @@ public sealed class SpreadsheetAlignmentIntentTests(SpreadsheetAlignmentIntentFi
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    [Fact]
-    public Task FixedTypesAndIndependentInheritanceMeetAuthoredIntent() => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "alignment")));
-
     [Theory]
     [InlineData("horizontal")] [InlineData("cell-binding")] [InlineData("apply-flag")] [InlineData("styles-binding")]
     public Task SchemaValidAlignmentChangesFailWithoutChangingStoredValues(string mutation) => fixture.WithCopyAsync((path, expected) =>

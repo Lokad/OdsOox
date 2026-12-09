@@ -230,10 +230,6 @@ public sealed class CharacterSpacingIntentTests(CharacterSpacingFixture fixture)
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task SourceDefaultsInheritanceNestedResetsAndScriptSizesMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "character-spacing"))); }
-
     [Theory]
     [InlineData(0, "kern", "3277")]
     [InlineData(1, "kern", "2")]

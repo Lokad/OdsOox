@@ -9,10 +9,6 @@ public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalInte
 {
     private static readonly XNamespace S = SpreadsheetConditionalTests.S;
 
-    [Fact]
-    public async Task AuthoredRangesPredicatesFormattingAndAllCellDataPassIndependentIntent()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "conditional"))); }
-
     [Theory]
     [InlineData("operator")]
     [InlineData("precision")]

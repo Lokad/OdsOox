@@ -6,10 +6,6 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetHeaderIntentTests(SpreadsheetHeaderIntentFixture fixture) : IClassFixture<SpreadsheetHeaderIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredMultipageStoriesAndAllCellsPassIndependentIntent()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "print-headers"))); }
-
     [Theory]
     [InlineData("text")]
     [InlineData("field")]

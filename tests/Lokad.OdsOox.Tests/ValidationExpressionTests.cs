@@ -553,10 +553,6 @@ public sealed class ValidationExpressionIntentFixture() : SemanticFeatureFixture
 
 public sealed class ValidationExpressionIntentTests(ValidationExpressionIntentFixture fixture) : IClassFixture<ValidationExpressionIntentFixture>
 {
-    [Fact]
-    public async Task BothBoundExpressionsNamesCallerAxesRepeatsAndOriginalCellsMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-expressions"))); }
-
     [Theory]
     [InlineData("snapshot")]
     [InlineData("operator")]

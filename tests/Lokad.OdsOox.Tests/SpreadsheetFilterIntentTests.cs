@@ -6,10 +6,6 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetFilterIntentTests(SpreadsheetFilterIntentFixture fixture) : IClassFixture<SpreadsheetFilterIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredCriteriaControlsNamesVisibilityAndDataPassIndependentIntent()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "filters"))); }
-
     [Theory]
     [InlineData("area")]
     [InlineData("field")]

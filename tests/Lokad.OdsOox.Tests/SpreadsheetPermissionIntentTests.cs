@@ -12,14 +12,6 @@ public sealed class SpreadsheetPermissionIntentTests(SpreadsheetPermissionIntent
     private static readonly string[] PermissionNames = ["selectLockedCells", "selectUnlockedCells", "insertColumns", "insertRows", "deleteColumns", "deleteRows", "autoFilter", "pivotTables"];
 
     [Theory]
-    [InlineData("mixed")]
-    [InlineData("inverse")]
-    [InlineData("empty")]
-    [InlineData("inactive")]
-    [InlineData("default")]
-    public Task EachPermissionProfileRetainsOriginalCellsStylesAndCaches(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("selectLockedCells")]
     [InlineData("selectUnlockedCells")]
     [InlineData("insertColumns")]

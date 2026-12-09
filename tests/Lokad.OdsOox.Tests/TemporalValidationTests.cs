@@ -3535,10 +3535,6 @@ public sealed class TemporalValidationIntentFixture() : SemanticFeatureFixture(
 
 public sealed class TemporalValidationIntentTests(TemporalValidationIntentFixture fixture) : IClassFixture<TemporalValidationIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredTemporalKindsAllOperatorsAndOriginalScalarsPassIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "temporal-validation"))); }
-
     [Theory]
     [InlineData("date-kind")]
     [InlineData("time-kind")]

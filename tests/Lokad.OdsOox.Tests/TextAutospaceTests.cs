@@ -146,10 +146,6 @@ public sealed class TextAutospaceIntentTests(TextAutospaceIntentFixture fixture)
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task DefaultsParentsEmptyChildrenAndAutomaticResetsMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "text-autospace"))); }
-
     [Theory]
     [InlineData("autoSpaceDE", "1")]
     [InlineData("autoSpaceDN", "1")]

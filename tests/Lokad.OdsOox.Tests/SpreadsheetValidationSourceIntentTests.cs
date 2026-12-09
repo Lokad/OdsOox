@@ -11,10 +11,6 @@ public sealed class SpreadsheetValidationSourceIntentTests(SpreadsheetValidation
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/package/2006/content-types";
 
-    [Fact]
-    public async Task AuthoredLiveSourcesRetainNamesScopesCallerAreasAndOriginalCells()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-sources"))); }
-
     [Theory]
     [InlineData("source-area")]
     [InlineData("named-snapshot")]

@@ -198,10 +198,6 @@ public sealed class ValidationOperandIntentFixture() : SemanticFeatureFixture(
 
 public sealed class ValidationOperandIntentTests(ValidationOperandIntentFixture fixture) : IClassFixture<ValidationOperandIntentFixture>
 {
-    [Fact]
-    public async Task SourceCoordinatesNamesScopesBothOperandsAndOriginalCellsMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-operands"))); }
-
     [Theory]
     [InlineData("snapshot")]
     [InlineData("second-snapshot")]

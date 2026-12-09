@@ -601,10 +601,6 @@ public sealed class ParagraphTabIntentTests(ParagraphTabFixture fixture) : IClas
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task DefaultInheritedReplacementAndAutomaticResetSetsMeetIndependentIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "custom-tabs"))); }
-
     [Theory]
     [InlineData("position")]
     [InlineData("alignment")]

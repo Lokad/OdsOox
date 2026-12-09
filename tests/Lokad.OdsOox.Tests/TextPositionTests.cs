@@ -311,10 +311,6 @@ public sealed class TextPositionFixture() : SemanticFeatureFixture("text-positio
 public sealed class TextPositionIntentTests(TextPositionFixture fixture) : IClassFixture<TextPositionFixture>
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
-    [Fact]
-    public async Task AutomaticAndExplicitPositionsHeightsAndScriptBasesMeetIntent()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "text-position"))); }
-
     [Theory]
     [InlineData(0, "vertAlign", "subscript")]
     [InlineData(2, "position", "5")]

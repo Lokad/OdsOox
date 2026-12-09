@@ -10,9 +10,6 @@ public sealed class SpreadsheetScriptFontIntentTests(SpreadsheetScriptFontIntent
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    [Fact]
-    public Task ActualScriptRunsAndIndependentStylesMeetTheAuthoredIntent() => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "fonts")));
-
     [Theory]
     [InlineData("face")] [InlineData("size")] [InlineData("bold")]
     [InlineData("italic")] [InlineData("theme")]

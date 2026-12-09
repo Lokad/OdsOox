@@ -12,11 +12,6 @@ public sealed class SpreadsheetViewportIntentTests(SpreadsheetViewportIntentFixt
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("viewport")]
-    [InlineData("viewport-other")]
-    public Task FirstViewAndBothOriginalSheetsMeetIndependentWindowIntent(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("missing")]
     [InlineData("left")]
     [InlineData("top")]

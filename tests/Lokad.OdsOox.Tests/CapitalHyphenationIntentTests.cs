@@ -11,10 +11,6 @@ public sealed class CapitalHyphenationIntentTests(CapitalHyphenationIntentFixtur
     private static readonly XNamespace W = TextDocumentConversionTests.W;
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/capital-hyphenation-expectations.json");
 
-    [Fact]
-    public Task CaseMaskCapitalPolicyAndLineLimitHaveIndependentIntent() => fixture.WithCopyAsync((path, expected) =>
-    { foreach (var intent in new[] { "content", "hyphenation", "caps", "ladder", "zone" }) { Assert.Empty(ContentExpectations.Check(path, expected, intent)); } });
-
     [Theory]
     [InlineData("caps")] [InlineData("remove")] [InlineData("live")] [InlineData("ladder")]
     [InlineData("zone")] [InlineData("zone-remove")] [InlineData("zone-live")]

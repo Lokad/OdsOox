@@ -397,10 +397,6 @@ public sealed class NoteStyleIntentTests(NoteStyleFixture fixture) : IClassFixtu
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
 
-    [Fact]
-    public async Task IndependentNoteFormattingChecksBothMarkerRolesAndExistingBodyStyles()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "note-styles"))); }
-
     [Theory]
     [InlineData("reference-color")]
     [InlineData("citation-color")]

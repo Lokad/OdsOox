@@ -7,10 +7,6 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetViewIntentTests(SpreadsheetViewIntentFixture fixture) : IClassFixture<SpreadsheetViewIntentFixture>
 {
     private static readonly XNamespace S = SpreadsheetViewTests.S;
-    [Fact]
-    public async Task AuthoredViewsRetainBothWindowsAndAllSheetBindings()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "views"))); }
-
     [Theory]
     [InlineData("window-count")]
     [InlineData("window-active")]

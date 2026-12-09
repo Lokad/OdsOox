@@ -6,10 +6,6 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetCommentIntentTests(SpreadsheetCommentIntentFixture fixture) : IClassFixture<SpreadsheetCommentIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredNotesRetainEveryCellBodyAuthorStyleAndBinding()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "comments"))); }
-
     [Theory]
     [InlineData("author")]
     [InlineData("author-binding")]

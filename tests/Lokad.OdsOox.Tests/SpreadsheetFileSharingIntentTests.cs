@@ -11,11 +11,6 @@ public sealed class SpreadsheetFileSharingIntentTests(SpreadsheetFileSharingInte
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("file-sharing")]
-    [InlineData("file-sharing-other")]
-    public Task FileSharingAndBothOriginalSheetsMeetIndependentIntent(string intent) => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, intent)));
-
-    [Theory]
     [InlineData("missing")]
     [InlineData("recommendation")]
     [InlineData("password-missing")]

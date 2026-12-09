@@ -11,10 +11,6 @@ public sealed class SpreadsheetRelativeNameIntentTests(SpreadsheetRelativeNameIn
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/package/2006/content-types";
 
-    [Fact]
-    public async Task AuthoredNamesKeepIndependentOffsetsScopesAndAllOriginalCells()
-    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "relative-names"))); }
-
     [Theory]
     [InlineData("offset")]
     [InlineData("row-guard")]

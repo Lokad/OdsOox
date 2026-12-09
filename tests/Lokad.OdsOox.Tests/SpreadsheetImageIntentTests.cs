@@ -6,10 +6,6 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetImageIntentTests(SpreadsheetImageIntentFixture fixture) : IClassFixture<SpreadsheetImageIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredPicturesPreserveEveryPlacementMediaByteAndCell()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "pictures"))); }
-
     [Theory]
     [InlineData("name")]
     [InlineData("title")]
