@@ -112,7 +112,7 @@ internal sealed partial class OpenFormula
         var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping
                 or SpaceGrouping or ArabicThousandsGrouping)
             or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping or SpaceGrouping)
-            or (ArabicDecimalPoint, ArabicThousandsGrouping);
+            or (ArabicDecimalPoint, ArabicThousandsGrouping or SpaceGrouping);
         if ((consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
                 or { Name: MinIfs or MaxIfs, Arguments.Count: 2 or 4 or 6 }
                 or { Name: "SUMIFS" or "AVERAGEIFS", Arguments.Count: 2 or 4 or 6 })

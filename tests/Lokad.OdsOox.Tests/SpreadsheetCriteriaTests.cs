@@ -2502,7 +2502,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS", ".", " ", true)]
     [InlineData("MINIFS", ",", " ", true)]
     [InlineData("MAXIFS", ".", " ", true)]
-    [InlineData("SUMIFS", "٫", " ", false)]
+    [InlineData("SUMIFS", "٫", "'", false)]
     public Task CalcLocalizedCriteriaKeepExplicitSpaceGrouping(string function, string point, string grouping, bool editable)
         => AssertLocalizedCriteriaGrouping(function, point, grouping, editable);
 
@@ -2514,6 +2514,15 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS")]
     public Task CalcLocalizedCriteriaKeepDotDecimalAndArabicGrouping(string function)
         => AssertLocalizedCriteriaGrouping(function, ".", "٬", editable: true);
+
+    [Theory]
+    [InlineData("COUNTIFS")]
+    [InlineData("MINIFS")]
+    [InlineData("MAXIFS")]
+    [InlineData("SUMIFS")]
+    [InlineData("AVERAGEIFS")]
+    public Task CalcLocalizedCriteriaKeepArabicDecimalAndOrdinarySpace(string function)
+        => AssertLocalizedCriteriaGrouping(function, "٫", " ", editable: true);
 
     private static async Task AssertLocalizedCriteriaGrouping(string function, string point, string grouping, bool editable)
     {
