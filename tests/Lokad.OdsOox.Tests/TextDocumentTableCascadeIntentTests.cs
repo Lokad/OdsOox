@@ -6,7 +6,10 @@ using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class TextDocumentTableCascadeIntentTests
+public sealed class TableCascadeIntentFixture() : SemanticFeatureFixture("table-cascade.odt.xml",
+    "features/expectations.json", ["table-cascade"]);
+
+public sealed class TextDocumentTableCascadeIntentTests(TableCascadeIntentFixture fixture) : IClassFixture<TableCascadeIntentFixture>
 {
     [Theory]
     [InlineData("color")]
@@ -22,7 +25,7 @@ public sealed class TextDocumentTableCascadeIntentTests
     [InlineData("live-style")]
     public async Task ValidSchemaFormattingAndLiveBindingChangesFailIndependentIntent(string mutation)
     {
-        var parts = await Native(); var document = Xml(parts, "word/document.xml"); var cells = document.Descendants(W + "tc").ToArray();
+        var parts = Native(); var document = Xml(parts, "word/document.xml"); var cells = document.Descendants(W + "tc").ToArray();
         var first = cells[0].Descendants(W + "r").First(r => r.Element(W + "t") is not null); var font = first.Element(W + "rPr") ?? throw new InvalidDataException();
         switch (mutation)
         {
@@ -49,22 +52,23 @@ public sealed class TextDocumentTableCascadeIntentTests
     [Fact]
     public async Task ParagraphStyleColorSplitRunsAndEquivalentFlagsPreserveIntent()
     {
-        var parts = await Native(); var document = Xml(parts, "word/document.xml"); var cell = document.Descendants(W + "tc").First(); var run = cell.Descendants(W + "r").First(r => r.Element(W + "t") is not null);
+        var parts = Native(); var document = Xml(parts, "word/document.xml"); var cell = document.Descendants(W + "tc").First(); var run = cell.Descendants(W + "r").First(r => r.Element(W + "t") is not null);
         BindColor(parts, run); var text = run.Element(W + "t") ?? throw new InvalidDataException(); var value = text.Value; text.Value = value[..4]; var extra = new XElement(run); extra.Element(W + "t")?.SetValue(value[4..]); run.AddAfterSelf(extra);
         foreach (var node in document.Descendants().Where(n => n.Name == W + "b" || n.Name == W + "i")) { node.SetAttributeValue(W + "val", (string?)node.Attribute(W + "val") == "1" ? "true" : "false"); }
         cell.Element(W + "tcPr")?.AddFirst(new XElement(W + "gridSpan", new XAttribute(W + "val", "1"))); Put(parts, "word/document.xml", document); await Check(parts, false);
     }
 
-    private static async Task<Dictionary<string, byte[]>> Native()
+    private Dictionary<string, byte[]> Native()
     {
-        var package = Path.Combine(Path.GetTempPath(), "OdsOox-table-cascade-" + Guid.NewGuid().ToString("N") + ".odt");
-        try
+        using var stream = new MemoryStream(fixture.CopyOutput(), writable: false);
+        using var zip = new ZipArchive(stream);
+        return zip.Entries.ToDictionary(entry => entry.FullName, entry =>
         {
-            FixturePackaging.Create(Path.Combine(AppContext.BaseDirectory, "fixtures", "features", "table-cascade.odt.xml"), package);
-            using var input = File.OpenRead(package); using var stream = new MemoryStream(await ConvertBytes(input)); using var zip = new ZipArchive(stream);
-            return zip.Entries.ToDictionary(e => e.FullName, e => { using var source = e.Open(); using var output = new MemoryStream(); source.CopyTo(output); return output.ToArray(); }, StringComparer.Ordinal);
-        }
-        finally { File.Delete(package); }
+            using var source = entry.Open();
+            using var output = new MemoryStream();
+            source.CopyTo(output);
+            return output.ToArray();
+        }, StringComparer.Ordinal);
     }
     private static async Task Check(Dictionary<string, byte[]> parts, bool changed)
     {

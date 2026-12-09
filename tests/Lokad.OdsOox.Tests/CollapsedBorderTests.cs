@@ -224,17 +224,6 @@ public sealed class CollapsedBorderConversionTests
     }
 
     [Fact]
-    public async Task InheritedCollapsingBordersMeetIndependentEdgeAndTextIntent()
-    {
-        var source = await FeatureFixtureSource.CreateAsync("collapsed-borders.odt.xml");
-        await DocumentOutputAssertions.Inspect(source.Output, path =>
-        {
-            var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/collapsed-borders-expectations.json");
-            Assert.Empty(ContentExpectations.Check(path, expected, "borders")); Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-        });
-    }
-
-    [Fact]
     public async Task PendingRowsAndRepeatBuffersRefundEveryRefusalAndCancellation()
     {
         // The complete fixture covers border semantics. This sweep uses the

@@ -6,7 +6,9 @@ using DiagnosticSink = Lokad.OdsOox.Tests.SpreadsheetConversionTests.DiagnosticS
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class TextDocumentTableEdgeTests
+public sealed class TableMutationFixture() : SemanticFeatureFixture("tables.odt.xml", "expectations.json", ["tables"]);
+
+public sealed class TextDocumentTableEdgeTests(TableMutationFixture fixture) : IClassFixture<TableMutationFixture>
 {
     internal const string Column = "<table:table-column/>";
     internal const string Cell = "<table:table-cell><text:p>x</text:p></table:table-cell>";
@@ -139,32 +141,22 @@ public sealed class TextDocumentTableEdgeTests
     [InlineData("vMerge", "continue")]
     [InlineData("gridCol", "801")]
     [InlineData("t", "changed")]
-    public async Task IndependentExpectationsRejectSchemaValidTableMutations(string element, string value)
-    {
-        var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".odt");
-        try
+    public Task IndependentExpectationsRejectSchemaValidTableMutations(string element, string value)
+        => fixture.WithCopyAsync((path, expected) =>
         {
-            FixturePackaging.Create(Path.Combine(AppContext.BaseDirectory, "fixtures", "features", "tables.odt.xml"), source);
-            using var input = File.OpenRead(source);
-            var bytes = await ConvertBytes(input);
-            await WithTarget(bytes, path =>
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-                {
-                    var document = Read(zip, "word/document.xml");
-                    var node = document.Descendants(W + element).First();
-                    if (element == "t") { node.Value = value; }
-                    else { node.SetAttributeValue(W + (element == "gridCol" ? "w" : "val"), value); }
-                    (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Delete();
-                    using var entry = zip.CreateEntry("word/document.xml").Open();
-                    document.Save(entry);
-                }
-                Assert.Empty(TargetValidation.Validate(path));
-                Assert.NotEmpty(ContentExpectations.Check(path, Path.Combine(AppContext.BaseDirectory, "fixtures", "expectations.json"), "tables"));
-            });
-        }
-        finally { File.Delete(source); }
-    }
+                var document = Read(zip, "word/document.xml");
+                var node = document.Descendants(W + element).First();
+                if (element == "t") { node.Value = value; }
+                else { node.SetAttributeValue(W + (element == "gridCol" ? "w" : "val"), value); }
+                (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Delete();
+                using var entry = zip.CreateEntry("word/document.xml").Open();
+                document.Save(entry);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.NotEmpty(ContentExpectations.Check(path, expected, "tables"));
+        });
 
     internal static async Task Reject(Stream source, ConversionFailure failure)
     {
