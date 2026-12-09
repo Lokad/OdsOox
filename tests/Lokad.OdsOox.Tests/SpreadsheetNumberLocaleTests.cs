@@ -935,7 +935,6 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("""number:rfc-language-tag="en-ID" """)]
     [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
     [InlineData("""number:language="sr" number:country="RS" """)]
-    [InlineData("""number:rfc-language-tag="pt-AO" """)]
     public async Task UnmappedLocaleIdentityRequiresDiagnosedLoss(string attributes)
     {
         using var output = new MemoryStream();
@@ -960,6 +959,74 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         Assert.Equal("1234.5678", Assert.Single(
             SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "v")).Value);
         Assert.Single(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData(false, """number:language="pt" number:country="AO" """, "0.00")]
+    [InlineData(true, """number:rfc-language-tag="PT-ao" """, "0.00%")]
+    public async Task AngolanPortugueseUngroupedPicturesKeepLiveNumericValues(bool percentage, string locale, string picture)
+    {
+        var family = percentage ? "percentage-style" : "number-style";
+        var suffix = percentage ? "<number:text>%</number:text>" : "";
+        var type = percentage ? "percentage" : "float";
+        using var source = WithNumberDefinition($"""
+            <number:{family} style:name="N" {locale}>
+              <number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/>
+              {suffix}
+            </number:{family}>
+            """, $"""
+            <table:table table:name="Angola"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="{type}" office:value="0.125"/>
+              <table:table-cell table:style-name="Cell" office:value-type="{type}" office:value="-0.125"
+                table:formula="of:=-[.A1]"/>
+            </table:table-row></table:table>
+            """, percentage);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var format = Assert.Single(styles.Descendants(S + "numFmt"));
+        Assert.Equal($"[$-816]{picture}", (string?)format.Attribute("formatCode"));
+        Assert.Equal($"[$-pt-AO]{picture}", (string?)format.Attribute(FormatCode16));
+        var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+        Assert.Equal(new[] { "0.125", "-0.125" }, cells.Select(cell => (string?)cell.Element(S + "v")));
+        Assert.Equal("-A1", cells[1].Element(S + "f")?.Value);
+        var formats = Assert.Single(styles.Descendants(S + "cellXfs")).Elements(S + "xf").ToArray();
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            var index = (int?)cell.Attribute("s") ?? 0;
+            Assert.Equal((string?)format.Attribute("numFmtId"), (string?)formats[index].Attribute("numFmtId"));
+        });
+    }
+
+    [Theory]
+    [InlineData("number-style", """<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>""", "#,##0.00")]
+    [InlineData("percentage-style", """<number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/><number:text>%</number:text>""", "#,##0.00%")]
+    [InlineData("date-style", """<number:day-of-week number:style="long"/><number:text> </number:text><number:month number:textual="true" number:style="long"/>""", "dddd\" \"mmmm")]
+    public async Task AngolanPortugueseGroupingAndDateNamesRetainDiagnosedFallback(string family, string fields, string picture)
+    {
+        using var source = WithNumberDefinition($"""
+            <number:{family} style:name="N" number:rfc-language-tag="pt-AO">{fields}</number:{family}>
+            """);
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        const string diagnostic = "This number-format locale has no preservation mapping; en-US formatting is retained in lossy mode.";
+        Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
+        sink.Diagnostics.Clear();
+        source.Position = 0;
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var format = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt"));
+        Assert.Equal("[$-409]" + picture, (string?)format.Attribute("formatCode"));
+        Assert.Null(format.Attribute(FormatCode16));
         Assert.Equal(0, budget.Current);
     }
 

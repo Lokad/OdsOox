@@ -127,6 +127,8 @@ fractional second digits, 255 characters per code and 200 custom codes per workb
 four-letter script. A lone `en` or `US` selects en-US. Fixed IDs include numeric regions such as
 en-029. Unscripted Azerbaijani uses Latin. Explicit chart tags require a fixed ID. The worksheet
 fallbacks are fr-DZ → fr-FR, sw-TZ → sw-KE, gsw-CH → de-CH, en-KE → en-GB and ca-AD → ca-ES.
+Ungrouped pt-AO two-decimal number and percentage pictures use pt-PT fallback.
+Grouped pictures and localized date names still require loss permission.
 [Microsoft locale IDs](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/a9eac961-e77d-41a6-90a5-ce1a8b0cdb9c).
 
 | Profile | Supported fields and editor limits |

@@ -123,6 +123,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
          (Number, "transliteration-format"), (Number, "transliteration-language"), (Number, "transliteration-country"), (Number, "transliteration-style")];
     private static readonly (string Namespace, string Name)[] VolatileNumberStyleAttributes = [.. NumberStyleAttributes, (Style, "volatile")];
 
+    private const string AngolanPortugueseTag = "pt-AO";
+
     private readonly record struct FormatLocale(string? FixedId, string? Name);
 
     internal static bool IsRegionalDecimalSignLocale(string? locale) =>
@@ -158,7 +160,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var name = xml.Reader.GetAttribute("name", Style);
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
         var initialWarnings = context.WarningsReported;
-        var selection = ReadLocale(xml.Reader);
+        var selection = ReadLocale(xml.Reader, kind is NumberFormatKind.Number or NumberFormatKind.Percentage);
         var locale = selection.FixedId;
         var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
         var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
@@ -357,7 +359,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         if (element == "currency-symbol")
                         {
                             ExcludeExtendedPalette();
-                            currency = ReadLocale(xml.Reader);
+                            currency = ReadLocale(xml.Reader, false);
                             if (signProfile && locale == UsEnglishLocale && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
                             CheckFieldAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
@@ -1027,6 +1029,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 locale = fullwidthLocale;
             }
             else { Unsupported(UnsupportedDigitSystem); }
+        }
+        if (selection.Name == AngolanPortugueseTag && (omittedFields || context.WarningsReported != initialWarnings
+            || !(kind == NumberFormatKind.Number && tokens is [{ Code: "0.00" }]
+                || kind == NumberFormatKind.Percentage && tokens is [{ Code: "0.00" }, { Code: "%" }])))
+        {
+            selection = UnsupportedLocale();
+            locale = selection.FixedId;
         }
         var standardPrefix = locale is not null && tokens.Count != 0 ? $"[$-{locale}]" : "";
         var extendedPrefix = selection.Name is not null && tokens.Count != 0 ? $"[$-{selection.Name}]" : null;
@@ -1977,7 +1986,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return digits.ToString();
     }
 
-    private FormatLocale ReadLocale(XmlReader reader)
+    private FormatLocale ReadLocale(XmlReader reader, bool angolanNumeric)
     {
         const string whitespace = " \t\r\n";
         if (reader.GetAttribute("rfc-language-tag", Number) is { } explicitTag)
@@ -1985,7 +1994,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             // An explicit tag defines the locale. The other attributes may carry legacy fallbacks.
             var tag = explicitTag.AsSpan().Trim(whitespace);
             if (!OdfLexical.IsLanguageTag(tag)) { context.Invalid("A number-format language tag is invalid."); }
-            return FindLocale(tag);
+            return FindLocale(tag, angolanNumeric);
         }
 
         var language = reader.GetAttribute("language", Number);
@@ -2015,7 +2024,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             regionOffset = 8;
         }
         countryCode.CopyTo(key[regionOffset..]);
-        return FindLocale(key[..(regionOffset + 2)]);
+        return FindLocale(key[..(regionOffset + 2)], angolanNumeric);
 
         static bool Letters(ReadOnlySpan<char> code, int length)
         {
@@ -2025,7 +2034,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
     }
 
-    private FormatLocale FindLocale(ReadOnlySpan<char> tag)
+    private FormatLocale FindLocale(ReadOnlySpan<char> tag, bool angolanNumeric)
     {
         if (FixedLocaleId(tag) is { } id) { return new(id, null); }
         // These named locales use the corresponding fixed regional language in readers without formatCode16.
@@ -2037,6 +2046,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             if (tag.Equals("en-KE", StringComparison.OrdinalIgnoreCase)) { return new("809", "en-KE"); }
             if (tag.Equals("ca-AD", StringComparison.OrdinalIgnoreCase)) { return new("403", "ca-AD"); }
+            // Only ungrouped numeric captions match in the standard Portuguese fallback.
+            if (angolanNumeric && tag.Equals(AngolanPortugueseTag, StringComparison.OrdinalIgnoreCase))
+            { return new("816", AngolanPortugueseTag); }
         }
         return UnsupportedLocale();
     }
