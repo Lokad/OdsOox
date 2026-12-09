@@ -1732,8 +1732,22 @@ public sealed class SpreadsheetStyleTests
             .Element(Main + "patternFill")?.Element(Main + "fgColor")?.Attribute("rgb");
     }
 
+    [Theory]
+    [InlineData("0.74pt solid #b58363", true)]
+    [InlineData("0.74pt solid #8e4b31", false)]
+    [InlineData("none", false)]
+    public Task CalcNamedBottomBorderKeepsDistinctCompleteLocalBottom(string localBottom, bool live) =>
+        AssertNamedBorderAndPicture("none", "none", "0.74pt solid #8e4b31", localBottom,
+            ("none", "none"), ("none", "none"), "Grouped", live);
+
+    private static Task AssertNamedBorderAndPicture(
+        string childTop, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
+        (string Left, string Right) childSides, string localPicture, bool live) =>
+        AssertNamedBorderAndPicture("0.74pt solid #337399", childTop, ownerBottom, childBottom,
+            ownerSides, childSides, localPicture, live);
+
     private static async Task AssertNamedBorderAndPicture(
-        string childBorder, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
+        string ownerTop, string childBorder, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
         (string Left, string Right) childSides, string localPicture, bool live)
     {
         var localBottom = childBottom is null ? string.Empty : $" fo:border-bottom=\"{childBottom}\"";
@@ -1747,7 +1761,7 @@ public sealed class SpreadsheetStyleTests
                 <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
               </number:number-style>
               <style:style style:name="EdgeOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
-                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-left="{{ownerSides.Left}}" fo:border-right="{{ownerSides.Right}}" fo:border-bottom="{{ownerBottom}}"/>
+                <style:table-cell-properties fo:border-top="{{ownerTop}}" fo:border-left="{{ownerSides.Left}}" fo:border-right="{{ownerSides.Right}}" fo:border-bottom="{{ownerBottom}}"/>
                 <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
               </style:style>
               <style:style style:name="PeerOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
@@ -1807,8 +1821,8 @@ public sealed class SpreadsheetStyleTests
             formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
         var originalBorder = Indexed(styles, "borders", "border", formats[0], "borderId");
         var top = originalBorder.Element(Main + "top");
-        Assert.Equal("thin", (string?)top?.Attribute("style"));
-        Assert.Equal("FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Equal(ownerTop == "none" ? null : "thin", (string?)top?.Attribute("style"));
+        Assert.Equal(ownerTop == "none" ? null : "FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
         var bottom = originalBorder.Element(Main + "bottom");
         Assert.Equal(ownerBottom == "none" ? null : "FF8E4B31", (string?)bottom?.Element(Main + "color")?.Attribute("rgb"));
         AssertSide(originalBorder, "left", ownerSides.Left);
