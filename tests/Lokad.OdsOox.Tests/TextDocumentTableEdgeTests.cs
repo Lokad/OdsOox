@@ -144,18 +144,51 @@ public sealed class TextDocumentTableEdgeTests(TableMutationFixture fixture) : I
     public Task IndependentExpectationsRejectSchemaValidTableMutations(string element, string value)
         => fixture.WithCopyAsync((path, expected) =>
         {
+            IReadOnlyList<string> diagnostics;
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                var document = Read(zip, "word/document.xml");
-                var node = document.Descendants(W + element).First();
-                if (element == "t") { node.Value = value; }
-                else { node.SetAttributeValue(W + (element == "gridCol" ? "w" : "val"), value); }
-                (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Delete();
-                using var entry = zip.CreateEntry("word/document.xml").Open();
+                const string part = "word/document.xml";
+                var document = Read(zip, part);
+                var table = document.Descendants(W + "tbl").Single(t =>
+                    (string?)t.Element(W + "tblPr")?.Element(W + "tblCaption")?.Attribute(W + "val") == "Data");
+                var rows = table.Elements(W + "tr").ToArray();
+                var firstMerged = rows[1].Elements(W + "tc").First().Element(W + "tcPr");
+                switch (element)
+                {
+                    case "gridSpan":
+                        Change(firstMerged?.Element(W + element), "val", "2");
+                        diagnostics = ["Data row 1: grid span/column differs.", "Data row 1: grid span/column differs.",
+                                       "Data row 1: row coverage differs from grid."];
+                        break;
+                    case "vMerge":
+                        Change(firstMerged?.Element(W + element), "val", "restart");
+                        diagnostics = ["Data row 1: vertical merge differs."];
+                        break;
+                    case "gridCol":
+                        Change(table.Element(W + "tblGrid")?.Elements(W + element).First(), "w", "800");
+                        diagnostics = ["Data: grid widths differ."];
+                        break;
+                    case "t":
+                        var text = rows[0].Elements(W + "tc").First().Descendants(W + "t").Single();
+                        Assert.Equal("H1", text.Value);
+                        text.Value = value;
+                        diagnostics = ["Paragraph text/order/whitespace differs.", "Data row 0: cell text differs."];
+                        break;
+                    default: throw new ArgumentOutOfRangeException(nameof(element));
+                }
+                (zip.GetEntry(part) ?? throw new InvalidDataException()).Delete();
+                using var entry = zip.CreateEntry(part).Open();
                 document.Save(entry);
             }
             Assert.Empty(TargetValidation.Validate(path));
-            Assert.NotEmpty(ContentExpectations.Check(path, expected, "tables"));
+            Assert.Equal(diagnostics, ContentExpectations.Check(path, expected, "tables"));
+
+            void Change(XElement? node, string attribute, string original)
+            {
+                Assert.NotNull(node);
+                Assert.Equal(original, (string?)node.Attribute(W + attribute));
+                node.SetAttributeValue(W + attribute, value);
+            }
         });
 
     internal static async Task Reject(Stream source, ConversionFailure failure)
