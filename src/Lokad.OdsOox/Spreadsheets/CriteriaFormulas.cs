@@ -1393,7 +1393,7 @@ internal sealed partial class OpenFormula
 
     private bool UsesCompactLocalizedTextCount(MappedCall call, string grouping, FormulaArea area)
         // Qualified linear areas also need owner bindings to survive sheet renames.
-        => (grouping is DotDecimalPoint or NoBreakGrouping or StraightApostropheGrouping or CurlyApostropheGrouping
+        => (grouping is DotDecimalPoint or SpaceGrouping or NoBreakGrouping or StraightApostropheGrouping or CurlyApostropheGrouping
             || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column)
             && call.Arguments.Any(argument => TokenText(argument).Contains('!'));
 

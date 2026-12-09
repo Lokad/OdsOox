@@ -4,6 +4,7 @@ internal sealed partial class OpenFormula
 {
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
     private const string LocalizedTextDecimalPoint = "\",\"";
+    private const string SpaceGrouping = "\" \"";
     private const string NarrowNoBreakGrouping = "\"\u202f\"";
     private const string NoBreakGrouping = "\"\u00a0\"";
     private const string DotDecimalPoint = "\".\"";
@@ -106,8 +107,8 @@ internal sealed partial class OpenFormula
 
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
-        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping)
-            or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping);
+        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping or SpaceGrouping)
+            or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping or SpaceGrouping);
         if ((consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
                 or { Name: MinIfs or MaxIfs, Arguments.Count: 2 or 4 or 6 }
                 or { Name: "SUMIFS" or "AVERAGEIFS", Arguments.Count: 2 or 4 or 6 })
