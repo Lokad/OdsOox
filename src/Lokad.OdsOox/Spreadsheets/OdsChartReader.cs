@@ -1522,7 +1522,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var categories = xAxis?.Categories;
         if (localData is not null) { localData.SeriesByRows = rowSeriesStyle is not null; }
         string? localLineAxisDisplayLoss = null;
-        var localAreaLineAutomaticMinorFifths = localAreaLine && grouping == ChartGrouping.Stacked && lineSeriesStart is not null
+        var localAreaAutomaticMinorFifths = localAreaLine && grouping == ChartGrouping.Stacked
             && yAxis?.Gridlines.Minor is { Visible: not false } && HasAutomaticAreaLineMinorFifths(yAxis.Style)
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis.Style);
         var positiveFloorLocalAreaLine = localAreaLine && grouping == ChartGrouping.Stacked
@@ -1538,7 +1538,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (HasZeroAreaLineCrossing(yAxis?.Style)
                 || yAxis?.Style?.Crossing is { Kind: ChartCrossingKind.Value, Value: > 1 } categoryCrossing
                     && categoryCrossing.Value < categories?.Count && categoryCrossing.Value == Math.Truncate(categoryCrossing.Value))
-            && (localAreaLineAutomaticMinorFifths || positiveTicks.MinorDivisor is null
+            && (localAreaAutomaticMinorFifths || positiveTicks.MinorDivisor is null
                 || positiveTicks is { MajorInterval: > 0, MinorDivisor: > 1 }
                 && positiveTicks.MajorInterval / positiveTicks.MinorDivisor > 0
                 && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style));
@@ -1786,9 +1786,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             DateIntervals = dateCategoryFormat is not null ? dateIntervals : null
         };
         var primaryY = BuildAxis(yAxis, true, yFormat, false,
-            sharedAreaLineAutomaticMinorFifths || localAreaLineAutomaticMinorFifths);
+            sharedAreaLineAutomaticMinorFifths || localAreaAutomaticMinorFifths);
         if (independentAreaLineFixedMinor || sharedAreaLineFixedMinor
-            || positiveFloorLocalAreaLine && !localAreaLineAutomaticMinorFifths && yAxis?.Style?.Ticks.MinorDivisor is not null)
+            || positiveFloorLocalAreaLine && !localAreaAutomaticMinorFifths && yAxis?.Style?.Ticks.MinorDivisor is not null)
         {
             context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
         }

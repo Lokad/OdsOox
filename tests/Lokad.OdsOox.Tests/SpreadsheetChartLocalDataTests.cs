@@ -2787,6 +2787,12 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("painted-positive-floor-fixed-minor", true)]
     [InlineData("translucent-positive-floor-auto-major", true)]
     [InlineData("painted-positive-floor-minor-divisor", false)]
+    [InlineData("painted-auto-minor-fifths", true)]
+    [InlineData("translucent-auto-minor-fifths", true)]
+    [InlineData("painted-auto-minor-fourths", false)]
+    [InlineData("painted-auto-minor-no-grid", false)]
+    [InlineData("painted-auto-minor-offset", false)]
+    [InlineData("painted-auto-minor-zero-floor", false)]
     [InlineData("painted-positive-floor-hidden-labels", false)]
     [InlineData("painted-positive-floor-signed", false)]
     [InlineData("painted-zero-scale-minor-divisor", false)]
@@ -2794,14 +2800,16 @@ public sealed class SpreadsheetChartLocalDataTests
     public async Task ChartLocalStackedAreasByColumnsKeepEditableValues(string profile, bool supported)
     {
         var minorProjection = profile == "painted-positive-floor-fixed-minor";
-        var positiveFloor = minorProjection || profile is "painted-positive-floor" or "translucent-positive-floor-auto-major"
+        var automaticMinor = profile.Contains("-auto-minor-", StringComparison.Ordinal);
+        var automaticMinorFifths = profile is "painted-auto-minor-fifths" or "translucent-auto-minor-fifths";
+        var positiveFloor = minorProjection || automaticMinor && profile != "painted-auto-minor-zero-floor" || profile is "painted-positive-floor" or "translucent-positive-floor-auto-major"
             or "painted-positive-floor-minor-divisor" or "painted-positive-floor-hidden-labels" or "painted-positive-floor-signed";
         var fixedMajor = minorProjection || profile is "painted-zero-scale-fixed-major" or "painted-positive-floor"
             or "painted-positive-floor-hidden-labels" or "painted-positive-floor-signed";
-        var fullBounds = positiveFloor || fixedMajor || profile is "translucent-zero-scale-auto-major" or "zero-scale-auto-major"
+        var fullBounds = positiveFloor || fixedMajor || automaticMinor || profile is "translucent-zero-scale-auto-major" or "zero-scale-auto-major"
             or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
-        var translucent = profile is "translucent-wide-bottom" or "translucent-zero-scale-auto-major" or "translucent-positive-floor-auto-major";
-        var automaticLegend = translucent || positiveFloor || fixedMajor || profile is "plain-right" or "painted-right"
+        var translucent = profile is "translucent-wide-bottom" or "translucent-zero-scale-auto-major" or "translucent-positive-floor-auto-major" or "translucent-auto-minor-fifths";
+        var automaticLegend = translucent || positiveFloor || fixedMajor || automaticMinor || profile is "plain-right" or "painted-right"
             or "painted-high-bottom" or "painted-fixed-axis" or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
         var bottomLegend = translucent || profile == "painted-high-bottom";
         var painted = automaticLegend && profile != "plain-right";
@@ -2860,6 +2868,21 @@ public sealed class SpreadsheetChartLocalDataTests
                     }
                     axis.SetAttributeValue(OdfChart + "interval-minor-divisor", "3");
                 }
+                if (automaticMinor)
+                {
+                    axis.SetAttributeValue(OdfChart + "interval-minor-divisor", profile == "painted-auto-minor-fourths" ? "4" : "5");
+                    axis.SetAttributeValue(OdfChart + "tick-marks-minor-outer", "true");
+                    if (profile != "painted-auto-minor-no-grid")
+                    {
+                        y.Add(new XElement(OdfChart + "grid", new XAttribute(OdfChart + "class", "minor")));
+                    }
+                    if (profile == "painted-auto-minor-offset")
+                    {
+                        var x = Assert.Single(plot.Elements(OdfChart + "axis"), e => (string?)e.Attribute(OdfChart + "dimension") == "x");
+                        SpreadsheetChartTests.StyleProperties(part, x, "OffsetStackAxis")
+                            .SetAttributeValue(OdfChart + "axis-position", "40");
+                    }
+                }
             }
             var rows = part.Descendants(Table + "table-row").Skip(1).ToArray();
             if (profile == "sparse")
@@ -2891,21 +2914,22 @@ public sealed class SpreadsheetChartLocalDataTests
             Assert.Equal(0, budget.Current);
             return;
         }
-        if (minorProjection)
+        if (minorProjection || automaticMinorFifths)
         {
+            var message = automaticMinorFifths
+                ? "The authored minor divisor of five is omitted. The target uses automatic minor spacing."
+                : "Changing the major spacing in the target can change the original minor-to-major ratio.";
             using var refused = new MemoryStream();
             var failure = await Assert.ThrowsAsync<ConversionException>(() =>
                 SpreadsheetConversionTests.Convert(source, refused, budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
-            Assert.Contains("Changing the major spacing in the target can change the original minor-to-major ratio.",
-                Assert.Single(sink.Diagnostics).Message);
+            Assert.Contains(message, Assert.Single(sink.Diagnostics).Message);
             Assert.Equal(0, budget.Current);
 
             source.Position = 0;
             sink = new SpreadsheetConversionTests.DiagnosticSink();
             await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-            Assert.Contains("Changing the major spacing in the target can change the original minor-to-major ratio.",
-                Assert.Single(sink.Diagnostics).Message);
+            Assert.Contains(message, Assert.Single(sink.Diagnostics).Message);
         }
         else
         {
@@ -2928,7 +2952,11 @@ public sealed class SpreadsheetChartLocalDataTests
         var expectedMajor = minorProjection ? "30" : fixedMajor ? "20" : null;
         Assert.Equal(expectedMajor, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
         Assert.Equal(minorProjection ? "10" : null, (string?)valueAxis.Element(C + "minorUnit")?.Attribute("val"));
-        if (minorProjection) { Assert.Equal("out", (string?)valueAxis.Element(C + "minorTickMark")?.Attribute("val")); }
+        if (minorProjection || automaticMinorFifths)
+        {
+            Assert.Equal("out", (string?)valueAxis.Element(C + "minorTickMark")?.Attribute("val"));
+        }
+        if (automaticMinorFifths) { Assert.NotNull(valueAxis.Element(C + "minorGridlines")); }
         if (automaticLegend)
         {
             var legend = Assert.Single(chart.Descendants(C + "legend"));

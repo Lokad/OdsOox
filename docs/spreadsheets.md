@@ -1275,8 +1275,11 @@ These minor-spacing profiles require loss permission.
 | Authored spacing | Mapping |
 | --- | --- |
 | Fixed major and divisor | Initial fixed minor interval. Local column area stacks with two or three areas, with or without a line, need a positive floor and zero crossings. Linked areas need one line and a positive floor or two lines with bounds spanning zero. Both linked forms need outward minor ticks and a visible minor grid. Excel keeps the interval after major edits. Calc can recalculate it. |
-| Automatic major and divisor five | One linked area or two or three local column areas in a stack must be paired with one straight line. The shared scale needs rising fixed bounds with a positive floor, visible labels, zero crossings, outward minor ticks and a visible minor grid. Warns and omits the divisor. Calc and Excel use automatic fifths through qualified bound edits and reopening. |
-| Automatic major and divisor on a standalone local column area stack | Omits the chart. |
+| Automatic major and divisor five | One linked area with a straight line, or two or three local column areas in a stack with or without a straight line. The shared scale needs rising fixed bounds with a positive floor, visible labels, zero crossings, outward minor ticks and a visible minor grid. Warns and omits the divisor. Calc and Excel use automatic fifths through qualified bound edits and reopening. |
+| Other standalone local column area stacks with automatic majors and an authored divisor | Omits the chart. |
+
+After series array edits in a standalone local area stack, Excel can save `#N/A`
+for the remaining blanks. Reopening preserves their positions and zero plotting.
 
 Dual-scale linked lines and date plots need equal-length categories and a hidden
 mirror. Separate visible category axes on linked lines need permission.
