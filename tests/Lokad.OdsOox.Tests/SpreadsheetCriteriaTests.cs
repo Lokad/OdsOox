@@ -2502,7 +2502,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS", ".", " ", true)]
     [InlineData("MINIFS", ",", " ", true)]
     [InlineData("MAXIFS", ".", " ", true)]
-    [InlineData("SUMIFS", "٫", "٬", false)]
+    [InlineData("SUMIFS", "٫", " ", false)]
     public async Task CalcLocalizedCriteriaKeepExplicitSpaceGrouping(string function, string point, string grouping, bool editable)
     {
         const string values = "['Values'.A2:.C4];";
@@ -2550,6 +2550,42 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             renameGrowth += 64 - owner.IndexOf('!');
         }
         Assert.InRange(formula.Value.Length + renameGrowth + 96, 1, 8192);
+    }
+
+    [Theory]
+    [InlineData("COUNTIFS")]
+    [InlineData("SUMIFS")]
+    [InlineData("MINIFS")]
+    public async Task CalcLocalizedCriteriaNormalizeArabicDecimalWithoutAcceptingArabicIndicDigits(string function)
+    {
+        const string values = "['Values'.A2:.C4];";
+        var valueArea = function == "COUNTIFS" ? "" : values;
+        var name = function == "MINIFS" ? "COM.MICROSOFT.MINIFS" : function;
+        const string parsed = """['Amount keys'.A2:.C4];NUMBERVALUE(T(['Inputs'.$B$2]);"٫";"٬")""";
+        const string ordered = """['Lower keys'.A2:.C4];">="&N(['Inputs'.$D$2]);['Upper keys'.A2:.C4];"<"&N(['Inputs'.$E$2])""";
+        using var input = SpreadsheetFormulaTests.Input(
+            SpreadsheetFormulaTests.Cell($"of:={name}({valueArea}{parsed};{ordered})", "float", "4"), "",
+            "Values", "Amount keys", "Lower keys", "Upper keys", "Inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("4", cell.Element(S + "v")?.Value);
+        Assert.Contains("its parsed localized text criterion and two live ordered criteria", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"{function}(", formula.Value);
+        Assert.Contains("""_xlfn.NUMBERVALUE(T(""", formula.Value);
+        Assert.Contains(""","٫","٬")""", formula.Value);
+        Assert.Contains("""\A([+-]?+[0-9]*+)٫""", formula.Value);
+        Assert.Contains("""\A[+-]?(?:[0-9]+""", formula.Value);
+        Assert.InRange(formula.Value.Length, 1, 8192);
     }
 
     [Theory]

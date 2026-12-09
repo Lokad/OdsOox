@@ -1000,14 +1000,16 @@ shifted in Calc until re-opened as `Err:504`. Excel gives `#REF!`.
 
 Live Calc `NUMBERVALUE(T(cell))` requires loss permission. Comma decimal accepts
 period, ordinary space, no-break space or narrow no-break space grouping. Dot
-decimal accepts comma, ordinary space or straight/curly apostrophe grouping.
+decimal accepts comma, ordinary space or straight/curly apostrophe grouping. The
+Arabic decimal and thousands separators also pair with ASCII digits.
 `COUNTIFS` accepts this parsed key in any position with one to three ordered
 thresholds. The four value reductions accept it with one or two ordered thresholds
 and a separate value range. Ranges can be foreign, must start aligned and bounded,
 and only numeric and logical keys match. Value reductions, three-threshold counts,
 qualified linear counts and shorter qualified counts use a save-aware length bound
-below 8,192 characters to reserve room for sheet renames. The latter include comma decimal with period, ordinary space or no-break
-space and dot decimal with ordinary space or apostrophe. See
+below 8,192 characters to reserve room for sheet renames. The latter include
+comma decimal with period, ordinary space or no-break space, dot decimal with
+ordinary space or apostrophe, and the Arabic separator pair. See
 [text conversion](#text-conversion) for numeric precision limits.
 
 Live value reductions take the first selected error in column order. Sums and

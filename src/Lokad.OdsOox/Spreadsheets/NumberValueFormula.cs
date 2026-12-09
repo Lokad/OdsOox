@@ -10,6 +10,8 @@ internal sealed partial class OpenFormula
     private const string DotDecimalPoint = "\".\"";
     private const string StraightApostropheGrouping = "\"'\"";
     private const string CurlyApostropheGrouping = "\"\u2019\"";
+    private const string ArabicDecimalPoint = "\"\u066b\"";
+    private const string ArabicThousandsGrouping = "\"\u066c\"";
     internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
     private string? CompileNumberValue(MappedCall call, bool wholeCell)
@@ -68,7 +70,7 @@ internal sealed partial class OpenFormula
         var body = scope.Bind("b", $"_xlfn.REGEXREPLACE({clean},\"%+\\z\",\"\")");
         // A sign and the integer digits take precedence when the decimal separator
         // is itself a sign, digit or exponent marker.
-        var decimalPattern = fixedLocalizedSeparators ? "\"\\A([+-]?+[0-9]*+),\""
+        var decimalPattern = fixedLocalizedSeparators ? $"\"\\A([+-]?+[0-9]*+){decimalPoint[1]}\""
             : $"\"\\A([+-]?+[0-9]*+)\\Q\"&{EscapeQuote(decimalPoint)}&\"\\E\"";
         var replacePoint = $"_xlfn.REGEXREPLACE({body},{decimalPattern},\"$1.\")";
         var fixedDotDecimal = fixedLocalizedSeparators && decimalPoint == DotDecimalPoint;
@@ -108,7 +110,8 @@ internal sealed partial class OpenFormula
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
         var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping or SpaceGrouping)
-            or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping or SpaceGrouping);
+            or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping or SpaceGrouping)
+            or (ArabicDecimalPoint, ArabicThousandsGrouping);
         if ((consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
                 or { Name: MinIfs or MaxIfs, Arguments.Count: 2 or 4 or 6 }
                 or { Name: "SUMIFS" or "AVERAGEIFS", Arguments.Count: 2 or 4 or 6 })
