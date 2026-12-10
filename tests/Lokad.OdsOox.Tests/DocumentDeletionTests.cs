@@ -2659,6 +2659,10 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "chain-before-pair", true)]
     [InlineData("endnote", "i", "pair-before-chain", true)]
     [InlineData("footnote", "1", "no-trailing-margin", false)]
+    [InlineData("footnote", "1", "five-adjacent", true)]
+    [InlineData("endnote", "i", "five-adjacent-reversed", true)]
+    [InlineData("endnote", "i", "four-split", false)]
+    [InlineData("footnote", "1", "six-adjacent", false)]
     public async Task StandaloneNoteDeletionDistinguishesFourAdjacentLeavesFromNeighboringShapes(
         string kind, string citation, string profile, bool retained)
     {
@@ -2670,6 +2674,10 @@ public sealed class DocumentDeletionTests
         {
             "chain-before-pair" => new[] { "", "", " and ", "", " then ", "" },
             "pair-before-chain" => new[] { " and ", "", " then ", "", "", "" },
+            "five-adjacent" => new[] { "", "", "", "", " then ", "" },
+            "five-adjacent-reversed" => new[] { " and ", "", "", "", "", "" },
+            "four-split" => new[] { "", "", " and ", "", "", "" },
+            "six-adjacent" => new[] { "", "", "", "", "", "" },
             _ => new[] { " and ", " then ", "", "", "", "" }
         };
         var ranges = Enumerable.Range(0, values.Length)

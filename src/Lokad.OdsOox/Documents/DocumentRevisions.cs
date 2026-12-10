@@ -1238,6 +1238,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         DocumentBookmark? active = null;
         var hasNestedRange = false;
         var touchingPairCount = 0;
+        var continuesTouchingRun = false;
+        var hasSeparatedTouchingRuns = false;
         var followsDirectLeaf = false;
         var hasDeepBranch = false;
         var sawInnerRange = false;
@@ -1260,7 +1262,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 if (!hasClosedRange || range is not null) { return InlineDeletionSupport.None; }
                 if (touchingPairCount != 0)
                 {
+                    // A fourth boundary qualifies only in one consecutive run of five leaf ranges.
                     return leadingText && text && !hasDeepBranch && !hasMultipleRanges
+                        && (touchingPairCount < 4 || !hasSeparatedTouchingRuns)
                         ? InlineDeletionSupport.TouchingNoteBookmarks : InlineDeletionSupport.None;
                 }
                 var supported = hasNestedRange ? leadingText && text
@@ -1297,10 +1301,15 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         if (bookmark.DeletedParentId != (active?.Id ?? -1)) { return InlineDeletionSupport.None; }
                         if (active is not null)
                         {
-                            var touching = followsDirectLeaf && touchingPairCount < 3 && ReferenceEquals(active, range)
+                            var touching = followsDirectLeaf && touchingPairCount < 4 && ReferenceEquals(active, range)
                                 && bookmark.DeletedChildRanges == 0;
                             if (!leadingText || !text && !touching) { return InlineDeletionSupport.None; }
-                            if (touching) { touchingPairCount++; }
+                            if (touching)
+                            {
+                                hasSeparatedTouchingRuns |= touchingPairCount > 0 && !continuesTouchingRun;
+                                touchingPairCount++;
+                            }
+                            continuesTouchingRun = touching;
                             var requiresPlainMargin = !ReferenceEquals(active, range) || active.DeletedChildRanges > 1
                                 || bookmark.DeletedChildRanges != 0;
                             if (requiresPlainMargin && (hasClosedRange || hasSpanSinceBookmark)) { return InlineDeletionSupport.None; }
