@@ -257,8 +257,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
     public async Task WriteRowsAsync(XmlWriter writer, RowBuffer row, int firstRow, int count, RowFormat format, SheetGeometry geometry)
     {
-        if (count < 64 || row.Cells.Count != 0 || format.Hidden || format.Height is not { } height
-            || styles.RowFormat(format.Style) is not null)
+        if (count < 64 || row.Cells.Count != 0 || styles.RowFormat(format.Style) is not null)
         {
             for (var index = 0; index < count; index++)
             { await WriteRowAsync(writer, row, firstRow + index, format, geometry).ConfigureAwait(false); }
@@ -266,13 +265,19 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         }
 
         // All fields in these empty rows are invariant numbers or fixed markup.
-        // Preserve the explicit row elements so that the sheet default cannot own their height.
+        // Keep explicit row geometry and the attribute order of the existing output.
         const string prefix = "<row r=\"";
+        var visibility = format.Hidden ? " hidden=\"1\"" : "";
         var outline = format.OutlineLevel == 0 ? "" : " outlineLevel=\"" + Invariant(format.OutlineLevel) + "\"";
         var optimal = format.Optimal == true;
-        var sizing = " ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"" + (optimal ? "0" : "1") + "\"";
-        // Optimal rows used the individual writer, whose outline attribute comes before sizing.
-        var suffix = "\"" + (optimal ? outline + sizing : sizing + outline) + " />";
+        var sizing = format.Height is { } height ? " ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\"" : "";
+        if (format.Height is not null || format.Optimal is not null)
+        {
+            sizing += " customHeight=\"" + (optimal ? "0" : "1") + "\"";
+        }
+        // Previously batched visible fixed-height rows put sizing first.
+        var outlineFirst = format.Hidden || format.Height is null || optimal;
+        var suffix = "\"" + visibility + (outlineFirst ? outline + sizing : sizing + outline) + " />";
         var buffer = row.GetWriteBuffer();
         var maximumRowLength = prefix.Length + SheetGeometry.MaxRows.ToString(CultureInfo.InvariantCulture).Length + suffix.Length;
         var written = 0;

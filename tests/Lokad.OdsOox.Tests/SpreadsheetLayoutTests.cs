@@ -184,28 +184,61 @@ public sealed class SpreadsheetLayoutTests
             """;
         const string repeated = """<table:table-row table:style-name="Optimal" table:number-rows-repeated="128"/>""";
         const string single = """<table:table-row table:style-name="Optimal"/>""";
-        var batch = await ConvertRows(repeated);
-        var individual = await ConvertRows(string.Concat(Enumerable.Repeat(single, 128)));
+        var batch = await ConvertGroupedRows(styles, start + repeated + end);
+        var individual = await ConvertGroupedRows(styles, start + string.Concat(Enumerable.Repeat(single, 128)) + end);
 
         Assert.Equal(individual, batch);
+    }
 
-        static async Task<byte[]> ConvertRows(string rows)
-        {
-            using var source = SpreadsheetStyleTests.Package("", styles, start + rows + end);
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var output = new MemoryStream();
-            var sink = new SpreadsheetConversionTests.DiagnosticSink();
-            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
-                CancellationToken.None);
-            Assert.Contains("Row outlines", Assert.Single(sink.Diagnostics).Message);
-            Assert.Equal(0, budget.Current);
+    [Fact]
+    public async Task RepeatedHiddenAndOutlineRowsMatchIndividualRows()
+    {
+        const string styles = """
+            <office:automatic-styles>
+              <style:style style:name="Fixed" style:family="table-row">
+                <style:table-row-properties style:row-height="21pt" style:use-optimal-row-height="false"/>
+              </style:style>
+              <style:style style:name="Sizing" style:family="table-row">
+                <style:table-row-properties style:use-optimal-row-height="false"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        const string start = """<table:table table:name="Rows"><table:table-row-group>""";
+        const string end = """
+            </table:table-row-group>
+            <table:table-row><table:table-cell office:value-type="float" office:value="7"/></table:table-row>
+            </table:table>
+            """;
+        const int count = 128;
+        string[] properties =
+        [
+            """ table:visibility="collapse" """,
+            """ table:visibility="collapse" table:style-name="Fixed" """,
+            """ table:style-name="Sizing" """,
+            ""
+        ];
+        var repeated = string.Concat(properties.Select(value => $"<table:table-row{value} table:number-rows-repeated=\"{count}\"/>"));
+        var individual = string.Concat(properties.SelectMany(value => Enumerable.Repeat($"<table:table-row{value}/>", count)));
 
-            using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
-            using var worksheet = Assert.IsType<ZipArchiveEntry>(workbook.GetEntry("xl/worksheets/sheet1.xml")).Open();
-            using var xml = new MemoryStream();
-            await worksheet.CopyToAsync(xml);
-            return xml.ToArray();
-        }
+        Assert.Equal(await ConvertGroupedRows(styles, start + individual + end), await ConvertGroupedRows(styles, start + repeated + end));
+    }
+
+    private static async Task<byte[]> ConvertGroupedRows(string styles, string content)
+    {
+        using var source = SpreadsheetStyleTests.Package("", styles, content);
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
+            CancellationToken.None);
+        Assert.Contains("Row outlines", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+
+        using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+        using var worksheet = Assert.IsType<ZipArchiveEntry>(workbook.GetEntry("xl/worksheets/sheet1.xml")).Open();
+        using var xml = new MemoryStream();
+        await worksheet.CopyToAsync(xml);
+        return xml.ToArray();
     }
 
     [Theory]
