@@ -977,41 +977,43 @@ later range is deleted, Calc can report a reference error where Excel gives
 
 **Quoted and parsed numeric criteria**
 
-With one or two ordered thresholds, quoted integers and percentages allow a sign,
-leading zeros and up to 15 ASCII digits, with trailing `%` for percentages. Number
-and logical keys compare numerically, text by authored spelling. Other forms keep
-caches. Literal `NUMBERVALUE` compares signed decimals of up to 15 ASCII digits
-with distinct literal `.` and `,` separators. Grouping starts with 1–3 digits and
-continues in threes. Localized grouping also accepts ordinary, no-break or narrow
-no-break spaces, straight/curly apostrophes, and Arabic thousands punctuation
-paired with the Arabic decimal separator. With permission, these literals stay
-live in standalone `COUNTIF`/`SUMIF`/`AVERAGEIF` over bounded direct areas.
-A deleted value anchor can remain shifted until Calc reopens with `Err:504`.
+With one or two ordered thresholds, quoted integers and percentages accept a sign,
+leading zeros and up to 15 ASCII digits. Percentages end in `%`. Numbers and
+logicals compare numerically, text by authored spelling. Other forms keep caches.
+
+With permission, literal `NUMBERVALUE` stays live in standalone
+`COUNTIF`/`SUMIF`/`AVERAGEIF` over bounded direct areas. Signed decimals use up to
+15 ASCII digits, distinct literal `.` and `,` separators, and groups of three
+after 1–3 digits. Localized grouping adds ordinary, no-break or narrow no-break
+spaces, straight/curly apostrophes, or Arabic thousands punctuation with Arabic
+decimal. A deleted value anchor can stay shifted until Calc reopens (`Err:504`).
 Excel gives `#REF!`.
 
-Live Calc `NUMBERVALUE(T(cell))` needs permission. Comma decimal pairs with period,
-ordinary, no-break or narrow no-break space grouping. Dot decimal pairs with comma,
-ordinary space, a straight or curly apostrophe, or Arabic thousands punctuation.
-Arabic decimal pairs with ordinary space or Arabic thousands punctuation.
-Profiles with Arabic punctuation use ASCII digits. `COUNTIFS` takes the key in
-any position with one to three ordered thresholds. The four value reductions
-take one or two with a separate value range.
-Ranges can be foreign, must start aligned and bounded, and match only number/logical
-keys. Value reductions, three-threshold counts, qualified linear counts and shorter
-qualified counts use a save-aware limit below 8,192 characters for sheet renames.
-Shorter counts include comma decimal with period, ordinary or no-break space,
-dot decimal with ordinary space or an apostrophe, and the three pairs with
-Arabic punctuation. See [text conversion](#text-conversion) for precision.
+Live Calc `NUMBERVALUE(T(cell))` needs permission and uses ASCII digits with Arabic punctuation.
 
-Live reductions use the first selected error in column order. Sums/averages limit
-accumulated rounding. Excel gives `#VALUE!` on unequal ranges or beyond 1,048,576
-positions. Calc can give `Err:502` on unequal ranges. Reductions check threshold
-errors in reverse order before missing ranges. With three ordered criteria,
-unequal shapes in the final two ranges precede the first threshold error. Parsed
-criteria check the last threshold first. Calc deletions can reopen as `Err:504` or `Err:517` versus
-Excel `#REF!`. Partial row deletions can resize differently. Qualified initially
-unequal areas with numeric/quoted literals and one or two ordered thresholds
-recover on alignment.
+| Decimal separator | Grouping separators |
+| --- | --- |
+| Comma | **Period**, **ordinary space**, **no-break space**, narrow no-break space |
+| Dot | Comma, **ordinary space**, **straight or curly apostrophe**, **Arabic thousands punctuation** |
+| Arabic decimal | **Ordinary space**, **Arabic thousands punctuation** |
+
+`COUNTIFS` accepts the parsed key anywhere with one to three ordered thresholds.
+The four value reductions take one or two thresholds and a separate value range.
+Ranges can be foreign and must start aligned and bounded. Only numeric and logical
+keys match. Bold grouping choices qualify for shorter-count profiles. Value reductions,
+three-threshold counts, qualified linear counts and shorter qualified counts leave room
+below 8,192 characters for saving and sheet renames. See [text conversion](#text-conversion)
+for precision.
+
+Live reductions propagate the first selected error in column order. Sums and
+averages limit accumulated rounding. Reductions check threshold errors in reverse
+before missing ranges. Parsed criteria check the last threshold first. With three
+ordered criteria, unequal final ranges precede the first threshold error. Unequal
+ranges give Excel `#VALUE!` and can give Calc `Err:502`. Excel also gives `#VALUE!`
+beyond 1,048,576 positions. Qualified numeric or quoted literals with one or two
+ordered thresholds recover from initially unequal areas on alignment. Calc can reopen
+deletions as `Err:504` or `Err:517` where Excel gives `#REF!`. Partial row deletions
+can resize differently.
 
 With permission, whole-cell wildcard `COUNTIF`/`SUMIF` take a live local criterion
 and bounded aligned local areas. Deletion gives `#REF!`. Other dynamic criteria,

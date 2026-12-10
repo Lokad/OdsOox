@@ -138,23 +138,25 @@ and unsupported descriptors/mappings are omitted. Editors can rewrite embedded f
 
 #### Indents and numbering
 
-`style:auto-text-indent` uses one character for Japanese/Korean and two for other supported
-languages. Font-relative mode requires no Writer configuration or
-`AutoFirstLineIndentDisregardLineSpace=true`. Resets restore inherited or explicit lengths.
+**Automatic first line.** `style:auto-text-indent` uses one character for Japanese/Korean, two for
+other supported languages. Font-relative mode requires no Writer configuration or
+`AutoFirstLineIndentDisregardLineSpace=true`. Resets use inherited or explicit lengths.
 Line-spacing mode, independent run formatting, opaque or numbered starts and drawing labels need permission.
 
-Left decimal line numbers keep intervals 1–100 (default 5), positive offsets to 22 inches,
-continuous/per-page counts and a named character style. `text:number-lines` inherits/resets
-inclusion. Word treats zero offset as automatic. Lossy output rounds zero to one twip and
-disables numbering for missing offsets.
+Plain text and face-only spans inherit Western size. Font-relative Latin indents follow a size-owning
+root through up to two named descendants. A named descendant can turn auto off and keep fixed/hanging
+indents. DOCX keeps character units and direct run size. Writer reopens with its automatic switch off.
 
-Local `text:line-number` restarts in enabled groups, disabled configurations, other formats/margins, omitted
-empties, counted text boxes, separators and role collisions need permission.
+**Line numbering.** Left decimal numbers keep intervals 1–100 (default 5), positive offsets to 22 inches,
+continuous/per-page counts and a named character style. `text:number-lines` inherits/resets inclusion.
+Word treats zero offset as automatic. Lossy output rounds zero to one twip and disables numbering for
+missing offsets. Local `text:line-number` restarts in enabled groups, disabled configurations, other
+formats/margins, omitted empties, counted text boxes, separators and role collisions need permission.
 
 Qualified single sections keep dormant intervals/offsets. Clear Normal’s suppression to resume.
-Caption and Index stay excluded. Writer uses default Western face, absolute size and color
-for positive offsets with an empty named Line style, or when resuming an implicit dormant
-style. Other disabled cases use native defaults. Pagination and empty-paragraph counts can vary.
+Caption and Index stay excluded. Writer uses default Western face, absolute size and color with
+positive offsets and an empty named Line style, or when resuming an implicit dormant style.
+Other disabled cases use native defaults. Pagination and empty-paragraph counts can vary.
 
 #### Hyphenation
 
@@ -168,23 +170,24 @@ Writer defaults can affect inactive paragraphs and labels. Dictionaries determin
 | `loext:hyphenation-zone` | `no-limit`/omission maps to native zero (Word uses 360 twips and omits it on save). Positive 1–31,680 twips needs mode 12 or 14. |
 | Word mode 15 keeping | `fo:hyphenation-keep="auto"`, single-column `page`, and `loext:hyphenation-keep-type="column"` move the word. `loext:hyphenation-keep-line="false"` moves the line. Writer defaults to column keeping and moving the line. |
 
-Character/table/label policies, unmapped limits, active `HyphenateURLs` and multicolumn
-page keeping need permission. Keeping overrides positive zones, disabled leading and enabled
-page-start spacing. Text, links and native hyphenation survive.
+Character/table/label policies, unmapped limits, active `HyphenateURLs` and multicolumn page keeping
+need permission. Keeping overrides positive zones, disabled leading and enabled page-start spacing.
+Text, links and native hyphenation survive.
 
 #### Tabs
 
-Up to 64 custom stops, including clears, within ±22 inches. A custom set replaces inherited
-stops, including empty resets. Origin defaults to leading indent. Paragraph defaults can
-select outer margin or a global interval. ODF 1.4 origin overrides the legacy flag with a
-warning. A zero default graphic interval uses the global interval.
+Up to 64 custom stops including clears, within ±22 inches. Custom sets replace inherited stops,
+including empty resets. Origin defaults to leading indent. Paragraph defaults can select outer
+margin or a global interval. ODF 1.4 origin overrides the legacy flag with a warning. A zero default
+graphic interval uses the global interval.
 
 | Editable profile | Scope |
 | --- | --- |
-| Body | Unindented LTR supports unled or dot-led left/center/right tabs through plain named styles. Outer-margin origin adds hyphen, underscore and middle-dot leaders. Indented body tabs need a positive leading indent on a non-root owner or immediate parent. Complete profiles keep trailing and first-line indents live. Nonnegative overrides need three positive inherited indents. Hanging, incomplete overrides and replacements stay direct. |
+| Body, unindented LTR | Plain named styles keep unled or dot-led left/center/right tabs. Outer-margin origin also allows hyphen, underscore and middle-dot leaders. |
+| Body, indented | A non-root owner or immediate parent needs positive leading. Complete profiles keep trailing and first-line indents live. Nonnegative overrides need three positive inherited indents. Hanging, incomplete overrides and replacements stay direct. |
 | Note continuations | Three positive indents, unled outer-margin left stop and optional dot-led center. Up to two plain named links, or three for existing notes with pairs. Indent owners can split if stops fit. The first stop must follow line start. Repeating successors can inherit stops and geometry on Return. |
-| Note overrides | Immediate children can retain bold, italic or opaque color. All three can combine in plain Latin text without ancestor emphasis. Fitting pairs accept nonnegative first-line/trailing overrides, with both stops in one column for trailing overrides. Near-edge center text can shift. |
-| Note height | Off-grid fitting pairs support immediate-child exact/minimum height with positive first-line or trailing indent. Inline formatting or local height with zero indents stays direct. New-note successors can inherit minimum height with local margins, one inherited unled left tab and three positive indents. |
+| Note overrides | Immediate children can keep bold, italic or opaque color, including all three in plain Latin text without ancestor emphasis. Fitting pairs accept nonnegative first-line/trailing overrides. Trailing overrides need both stops in one column. Near-edge center text can shift. |
+| Note height | Off-grid fitting pairs allow immediate-child exact/minimum height with positive first-line or trailing indent. Inline formatting or local height with zero indents stays direct. New-note successors can inherit minimum height with local margins, one inherited unled left tab and three positive indents. |
 
 Decimal tabs need authored `.` and explicit `en-US`. Word uses the host separator for tabs and
 `decimalSymbol` for fields. Explicit supported leader characters override the line style.
@@ -193,8 +196,8 @@ Single solid, dotted and dashed lines use native leaders.
 [DOCX `decimalSymbol`](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.decimalsymbol)
 
 Other delimiters, leaders, double lines, colors, widths, placements, cell-default intervals,
-positive extensions, active zero intervals and shifted grids need permission, along with
-`TabOverflow` on custom stops or `TabOverMargin`/`TabOverSpacing` on all stops.
+positive extensions, active zero intervals and shifted grids need loss permission. So do
+`TabOverflow` on custom stops and `TabOverMargin`/`TabOverSpacing` on all stops.
 Tabs, stops and interval survive.
 
 #### Language and text metrics
@@ -220,34 +223,47 @@ black, ordinary text and zero paragraph spacing.
 LTR/RTL inherit and reset (`page` selects LTR). Logical alignment follows direction and physical
 edges stay fixed. Vertical, sideways or automatic direction and RTL objects need permission.
 Named body inheritance generally needs a master-style group without a competing default.
+Named body/cell styles and plain descendants keep editable indents.
 
-| Editable paragraph properties | Named style profile |
+| Editable named profile | Conditions |
 | --- | --- |
-| Alignment | Center and physical right in unindented LTR, or explicit LTR with positive sides and first line at/after the body edge. Spaced center needs unoverridden alignment and spaced right a named left reset. Justify and a left reset need plain unindented LTR children. Logical start/end work on unindented LTR/RTL chains with explicit direction on automatic terminals. |
-| Keeps and indents | One or two adjacent owners can supply both keeps through plain chains. Keep Together needs fixed height and widow control off. With both keeps and positive ancestor leading, descendants can own signed sides, fixed first-line/hanging indents and nonnegative contextual margins. Hanging stays within positive leading. Negative leading needs a positive fixed offset or reset. Local heights need no competing leading. |
-| Split indent, size and height owners | Plain body descendants can split positive leading, signed trailing and fixed first-line indents. A Keep Together child may own height independently of an ancestor’s size and paired widow/orphan counts of zero or two. Minimum/above-single height with the immediate parent needs nonzero trailing indent. A child without derived paragraph styles can own distinct fixed height and a hanging offset within the intermediate’s leading indent. Contextual hanging, minimum and proportional profiles can use authored styles directly. |
-| Automatic first line | Plain text and face-only spans inherit Western size. Font-relative Latin indents follow a size-owning root through up to two named descendants. A named descendant can turn auto off and keep fixed/hanging geometry. DOCX keeps character units and direct run size. Writer reopens with its automatic switch off. |
-| Margins and spacing | Named body/cell styles and plain descendants keep editable indents. Automatic children keep named owners with limited local margins. Two positive margins must each differ from the named value. One distinct positive margin needs an opposite zero. Compatible siblings can share nonnegative paired margins, fixed first line and contextual spacing. Resets and next links can need separate styles. |
-| Authored contextual leaf | A named leaf used directly by nonempty body text keeps its style with local positive before/after margins, negative trailing and first-line indents, automatic first-line indent off and single spacing. Its plain named parent is also used directly by nonempty body text and inherits positive fixed height without a named widow-control owner. Neither height has competing leading. The leaf needs no outgoing next link, derived paragraph style, local override or competing alias. Document-default contextual spacing is off or unset. |
-| Named next paragraph | One directly used sibling can name that leaf as its next style. The sibling’s sole local property is 80% line spacing. Both styles share the same fixed-height parent with positive side indents, hanging indents within the leading edge, both keep settings and widow/orphan counts of two. Paragraph markers, planned breaks, inherited tabs and snapped lines use the contextual alias. |
+| Physical alignment | Center and physical right in unindented LTR, or explicit LTR with positive sides and first line at/after the body edge. Spaced center needs unoverridden alignment and spaced right a named left reset. Justify and a left reset need plain unindented LTR children. |
+| Logical alignment | Start/end work on unindented LTR/RTL chains with explicit direction on automatic terminals. |
+| Keep settings | One or two adjacent owners can supply both keeps through plain chains. Keep Together needs fixed height and widow control off. |
+| Indents with both keeps | With positive ancestor leading, descendants can own signed sides, fixed first-line/hanging indents and nonnegative contextual margins. Hanging stays within positive leading. Negative leading needs a positive fixed offset or reset. Local heights need no competing leading. |
+| Split indent owners | Plain body descendants can split positive leading, signed trailing and fixed first-line indents. |
+| Split height, size and widow control | A Keep Together child can own height independently of ancestor size and paired widow/orphan counts of zero or two. Minimum/above-single height with the immediate parent needs nonzero trailing indent. |
+| Distinct line height | A child without derived paragraph styles can own distinct fixed height and a hanging offset within the intermediate’s leading indent. Contextual hanging, minimum and proportional profiles can use authored styles directly. |
+| Local margins and shared spacing | Automatic children can keep named owners with limited local margins. Two positive margins must each differ from the named value. One distinct positive margin needs an opposite zero. Compatible siblings can share nonnegative paired margins, fixed first line and contextual spacing. Resets and next links can need separate styles. |
 
-Top, middle and baseline inherit. Bottom and explicit auto need permission.
-Widow/orphan pairs of two enable control, zeros or ones disable it, and other pairs
-keep inherited control with permission. Contextual spacing suppresses adjoining margins
-within a style or named parent. Local margins, resets and run/mark formats prevail.
-Conditional styles are unsupported. See [cell indents](#tables).
+**Contextual leaf.** A named leaf used directly by nonempty body text keeps its style with contextual
+spacing on, positive local before/after margins, negative trailing and first-line indents, automatic
+first-line off and single spacing. Its plain named parent is also used directly by nonempty body text
+and inherits positive fixed height without a named widow-control owner. Neither height has competing
+leading. The leaf has no outgoing next link, derived paragraph style, local override or competing
+alias. Document-default contextual spacing is off or unset.
+
+**Named next paragraph.** One directly used sibling can name the leaf as its next style if 80% line
+spacing is its sole local property. Both share a fixed-height parent with positive side indents,
+hanging indents within the leading edge, both keep settings and widow/orphan counts of two.
+Paragraph markers, planned breaks, inherited tabs and snapped lines use the contextual alias.
+
+Top, middle and baseline inherit. Bottom and explicit auto need permission. Widow/orphan pairs of
+two enable control. Pairs of zero or one disable it. Other pairs keep inherited control with permission.
+Contextual spacing suppresses adjoining margins within a style or named parent. Local margins,
+resets and run/mark formats prevail. Conditional styles are unsupported. See [cell indents](#tables).
 
 | Editable line height | Scope |
 | --- | --- |
 | Body | Fixed, 50–100% and above-single in named or top-margin-only automatic styles. Automatic paired margins can keep fixed and above-single height with contextual spacing off. Fixed heights also pass through plain master-group descendants. |
 | Cells | Fixed width, one section and no grid. Named, plain or immediate child with positive top, zero bottom and contextual spacing off. One intermediate may own an override/reset. Other cases stay direct, including automatic widths. |
-| Minimum | Grid-free single-section body through up to two named links, and named children in active auto-height default headers/footers without a body gap. |
+| Minimum | Grid-free single-section body through up to two named links, or named children in active auto-height default headers/footers without a body gap. |
 | Drawings | Fixed run-through needs paragraph offsets. Bottom-to-baseline inline allows paired margins with contextual spacing off, normal spacing and zero margins/offsets. Top-to-baseline needs four explicit zero margins and unraised text. |
 
-`fo:line-height` overrides inherited minima and extra leading. Proportions round to 1/240 line,
-lengths to twips. Heights outside positive native units fail with `UnsupportedInput` and
-`FormatLimit`. Standalone zero resets to normal. Extra leading, pixels, font-independent
-spacing and minimum plus leading need permission. Word can drop parent-equal settings and direct
+`fo:line-height` overrides inherited minima and extra leading. Proportions round to 1/240 line
+and lengths to twips. Heights outside positive native units fail with `UnsupportedInput` and
+`FormatLimit`. Standalone zero resets to normal. Extra leading, pixels, font-independent spacing
+and minimum plus leading need permission. Word can drop parent-equal settings and direct
 contextual spacing on save. Writer can clamp below 50% and make terminal spacing direct.
 
 Word uses mark metrics for blank paragraphs and trailing empty lines. Different default fonts,
@@ -592,44 +608,41 @@ story. Undeclared marks are ignored. See [comments](#comments).
 
 ### Fields
 
-Fixed fields lock. Other fields request recalculation. Invalid flags/types fail. Character-only
-caches reject nested elements. Manual `FieldAutoUpdate` keeps eligible body caches for bookmarks,
-simple variables, sequences and references. Editing-time automatic refresh, unqualified refresh
-in secondary stories, and manual refresh for live pagination or metadata need permission.
+Fixed fields lock. Others request recalculation. Invalid flags/types and nested elements in
+character-only caches fail. Manual `FieldAutoUpdate` keeps eligible body caches for bookmarks, simple
+variables, sequences and references. Editing-time automatic refresh, unqualified secondary-story
+refresh and manual refresh for live pagination or metadata need permission.
 
 | Source | Mapping and limits |
 | --- | --- |
-| Pages | `PAGE`, `NUMPAGES` and numbering switches. Adjacent/adjusted pages use diagnosed caches. Page/reference fields work across stories, including spans, links, lists, cells and notes. |
-| References | `REF`, `PAGEREF`, `NOTEREF` bind text, citation, page or direction, including forward references. Repeated IDs warn and use the first. Missing targets and unsupported forms use diagnosed caches. |
-| Date and time | `DATE` and `TIME` retain typed values/caches. Gregorian pictures keep color, language, two/four-digit years, numeric/named months, days/weekdays, hours, minutes, seconds and AM/PM. Adjustments, other calendars, elapsed/fractional seconds, automatic ordering, conditional styles and apostrophes use caches. |
+| Pages and references | `PAGE`, `NUMPAGES`, numbering switches. `REF`/`PAGEREF`/`NOTEREF` bind text, citation, page or direction, including forward references. Duplicate IDs warn and use the first. Page/reference fields support spans, links, lists, cells and notes across stories. Adjacent/adjusted pages, missing targets and unsupported forms use diagnosed caches. |
+| Date and time | Typed `DATE`/`TIME` values and caches. Gregorian pictures keep color, language, two/four-digit years, numeric/named months, days/weekdays, hours, minutes, seconds and AM/PM. Adjustments, other calendars, elapsed/fractional seconds, automatic ordering, conditional styles and apostrophes use caches. |
 | Metadata | Fixed/live built-ins or `DOCPROPERTY` keep caches even without `meta.xml`. See [document properties](properties.md). |
-| String variables | Literal body `SET` binds display and getter `REF`. Static user strings use `docVars` and cross-story `DOCVARIABLE` getters. Hidden setters and case-safe aliases bind. |
-| Sequences | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative Arabic/Roman/Latin resets. Bookmarks, `REF` and `PAGEREF` bind value, page and direction. |
+| String variables | Literal body `SET` binds display and `REF` getters. Static user strings use `docVars` and cross-story `DOCVARIABLE` getters. Hidden setters and case-safe aliases bind. |
+| Sequences | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative Arabic/Roman/Latin resets. Bookmarks/`REF`/`PAGEREF` bind value, page and direction. |
 
 Updates outside the body or in omitted structures invalidate definitions. Missing/duplicate
-declarations and type conflicts fail. Caches cover computed, numeric or temporal variables,
-chapter sequences/projections, caption projections, interactive inputs and premature/non-body
-simple getters.
+declarations and type conflicts fail. Caches cover computed/numeric/temporal variables, chapter sequences/projections,
+caption projections, interactive inputs and premature/non-body simple getters.
 
 ### Tables of contents
 
-- **Selection.** Document-wide heading/style selection (including automatic and contextual
-  variants), or mixed selection with matching native levels within depth. A heading selected
-  twice uses its outline level. Bounds and links survive. Word uses its list separator in the
-  255-character argument.
+- **Selection.** Document-wide headings/styles include automatic/contextual variants. Mixed
+  selection needs matching native levels within depth. Headings selected twice use outline levels.
+  Bounds and links survive. Word uses its list separator in the 255-character argument.
 - **Templates.** Links, dotted right-edge numbers and one contiguous number-free range.
   Compatible outlines allow decimal chapter numbers plus space. Generated styles inherit formatting
   and tabs. Regeneration with custom stops needs one dotted right tab in the first saved entry.
-  Unsaved Contents styles derive from Writer Index in 5 mm steps. Unsaved Index Link is a plain
-  link. Declared styles keep formatting.
-- **Cache.** Titles sit outside clean unlocked fields. Text, styles, tabs, links, clean nested fields
-  and stale entries stay editable. Empty caches use one-twip carriers. Indexes follow section
-  protection.
-- **Needs permission.** Unknown templates/types, style classes, ambiguous names, Normal, unstyled
-  paragraphs, secondary-story styles, marks, chapter scope, margin-relative tabs, conflicting
-  styles, levels beyond depth/nine, nested/secondary-story/cell indexes, non-paragraph caches and
-  nonempty creation titles. Unsupported generators can keep caches as ordinary content. Disabled
-  selectors are inactive.
+  Unsaved Contents styles derive from Writer Index in 5 mm steps. Unsaved Index Link is a plain link.
+  Declared styles keep formatting.
+- **Cache.** Titles outside clean unlocked fields. Editable text, styles, tabs, links,
+  clean nested fields and stale entries. Empty caches use one-twip carriers. Indexes honor section protection.
+
+Unknown templates/types, style classes, ambiguous names, Normal, unstyled paragraphs,
+secondary-story styles, marks, chapter scope, margin-relative tabs, conflicting styles, levels
+beyond depth/nine, nested/secondary-story/cell indexes, non-paragraph caches and nonempty creation
+titles need loss permission. Unsupported generators can keep caches as ordinary content.
+Disabled selectors are inactive.
 
 ## Loss policy and working set
 
