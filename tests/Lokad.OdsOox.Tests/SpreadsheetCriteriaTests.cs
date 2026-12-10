@@ -2524,6 +2524,68 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     public Task CalcLocalizedCriteriaKeepArabicDecimalAndOrdinarySpace(string function)
         => AssertLocalizedCriteriaGrouping(function, "٫", " ", editable: true);
 
+    [Theory]
+    [InlineData("MINIFS", 0, "local", true)]
+    [InlineData("MAXIFS", 1, "local", true)]
+    [InlineData("SUMIFS", 2, "local", true)]
+    [InlineData("AVERAGEIFS", 3, "local", true)]
+    [InlineData("SUMIFS", 0, "foreign", false)]
+    [InlineData("SUMIFS", 0, "unaligned", false)]
+    [InlineData("SUMIFS", 0, "other grouping", false)]
+    [InlineData("SUMIFS", 0, "row", false)]
+    public async Task CalcLocalizedValueCriteriaKeepThreeOrderedThresholds(
+        string function, int keyPosition, string profile, bool editable)
+    {
+        var foreign = profile == "foreign";
+        var corner = profile == "row" ? "C2" : "C4";
+        var qualityCorner = profile == "unaligned" ? "B4" : corner;
+        var group = profile == "other grouping" ? "٬" : " ";
+        var name = function is "MINIFS" or "MAXIFS" ? $"COM.MICROSOFT.{function}" : function;
+        var key = $$"""{{Area("Amount keys", corner)}};NUMBERVALUE(T({{Input("$B$2")}});"٫";"{{group}}")""";
+        var criteria = new List<string>
+        {
+            $$"""{{Area("Lower keys", corner)}};">="&N({{Input("$D$2")}})""",
+            $$"""{{Area("Upper keys", corner)}};"<"&N({{Input("$E$2")}})""",
+            $$"""{{Area("Quality keys", qualityCorner)}};">="&N({{Input("$G$2")}})"""
+        };
+        criteria.Insert(keyPosition, key);
+        var source = $"of:={name}({Area("Values", corner)};{string.Join(';', criteria)})";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(source, "float", "16"), "",
+            "Values", "Amount keys", "Lower keys", "Upper keys", "Quality keys", "Inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("16", cell.Element(S + "v")?.Value);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        if (!editable)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("Criteria expressions require a literal", diagnostic);
+            return;
+        }
+
+        Assert.Contains("its parsed localized text criterion and three live ordered criteria", diagnostic);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"{function}(", formula.Value);
+        Assert.Contains("""_xlfn.NUMBERVALUE(T($B$2),"٫"," ")""", formula.Value);
+        foreach (var threshold in new[] { "$D$2", "$E$2", "$G$2" })
+        {
+            Assert.Contains($"N({threshold})", formula.Value);
+        }
+        Assert.InRange(formula.Value.Length + 96, 1, 8192);
+
+        string Area(string sheet, string end) => foreign ? $"['{sheet}'.A2:.{end}]" : $"[.A2:.{end}]";
+        string Input(string address) => foreign ? $"['Inputs'.{address}]" : $"[.{address}]";
+    }
+
     private static async Task AssertLocalizedCriteriaGrouping(string function, string point, string grouping, bool editable)
     {
         const string values = "['Values'.A2:.C4];";

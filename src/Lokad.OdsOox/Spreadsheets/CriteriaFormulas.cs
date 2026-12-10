@@ -772,6 +772,9 @@ internal sealed partial class OpenFormula
         _ => false
     };
 
+    private bool IsFourthValueCriterionPosition(MappedCall call)
+        => calcProducer && call is { Name: "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs, Arguments.Count: 8 };
+
     private readonly record struct LiveOrderedCriterion(string Comparison, string Input, string Reference, string Text);
 
     private LiveOrderedCriterion? ReadLiveOrderedCriterion(MappedCall call, int index)
@@ -1404,9 +1407,12 @@ internal sealed partial class OpenFormula
         var numericFold = call.Name is "SUMIFS" or "AVERAGEIFS";
         var offset = countOnly ? 0 : 1;
         if (!(countOnly && call.Arguments.Count is 4 or 6 or 8
-                || (numericFold || call.Name is MinIfs or MaxIfs) && call.Arguments.Count is 5 or 7)
+                || (numericFold || call.Name is MinIfs or MaxIfs) && call.Arguments.Count is 5 or 7 or 9)
             || !IsCalcWorksheetFormula()
             || call.LocalizedTextNumericCriterion is not { } exact || tokens[exact.Opening].Text != exact.Native)
+        { return null; }
+
+        if (call.Arguments.Count == 9 && (exact.DecimalPoint, exact.Grouping) != (ArabicDecimalPoint, SpaceGrouping))
         { return null; }
 
         var lastIndex = (call.Arguments.Count - offset) / 2 - 1;
@@ -1447,6 +1453,9 @@ internal sealed partial class OpenFormula
         }
         var qualified = values?.Contains('!') == true || exact.Reference.Contains('!') || pairs.Any(pair => pair.Range.Contains('!')
             || pair.Ordered is { } ordered && ordered.Reference.Contains('!'));
+        if (call.Arguments.Count == 9 && (qualified || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column))
+        { return null; }
+
         var binding = 0;
         var number = Name();
         var rows = Name();
@@ -2436,7 +2445,7 @@ internal sealed partial class OpenFormula
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) is { } threeCriteria) { return threeCriteria; }
             if (TryCompileLocalizedTextNumericCount(call) is { } localizedText) { return localizedText; }
             if (TryCompileLocalizedTextNumericCountWithTwoThresholds(call) is { } localizedThree) { return localizedThree; }
-            if (call.Arguments.Count is 5 or 7 or 8 && TryCompileCompactLocalizedTextCriteria(call) is { } compactLocalized) { return compactLocalized; }
+            if (call.Arguments.Count is 5 or 7 or 8 or 9 && TryCompileCompactLocalizedTextCriteria(call) is { } compactLocalized) { return compactLocalized; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);

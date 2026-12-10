@@ -460,11 +460,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { lookupSearchChoice = searchChoice; }
                     if (call.Name == "N" && call.Arguments is [var numeric] && IsLiveAuthoredCell(numeric)
                         && frames.Count != 0 && frames[^1].Mapped is { } criteria
-                        && IsOrderedCriterionPosition(criteria))
+                        && (IsOrderedCriterionPosition(criteria) || IsFourthValueCriterionPosition(criteria)
+                            && criteria.LocalizedTextNumericCriterion is { DecimalPoint: ArabicDecimalPoint, Grouping: SpaceGrouping }))
                     {
                         if (calcProducer && criteria.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs)
                         {
-                            if (criteria.Arguments.Count is 5 or 6 || criteria is { Name: "COUNTIFS", Arguments.Count: 7 })
+                            if (criteria.Arguments.Count is 5 or 6 or 8 || criteria is { Name: "COUNTIFS", Arguments.Count: 7 })
                             { criteria.FirstLiveNumericCriterion = criteria.EarlierLiveNumericCriterion; }
                             criteria.EarlierLiveNumericCriterion = criteria.LiveNumericCriterion;
                         }

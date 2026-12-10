@@ -104,7 +104,8 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var consumer = InnermostMappedCall();
-        if (!wholeCell && (consumer is null || !IsCriteriaFunction(consumer.Name) || !IsOrderedCriterionPosition(consumer)))
+        var fourth = consumer is not null && IsFourthValueCriterionPosition(consumer);
+        if (!wholeCell && (consumer is null || !IsCriteriaFunction(consumer.Name) || !fourth && !IsOrderedCriterionPosition(consumer)))
         { return null; }
 
         var separator = LiteralToken(point);
@@ -114,8 +115,8 @@ internal sealed partial class OpenFormula
             or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping or SpaceGrouping)
             or (ArabicDecimalPoint, ArabicThousandsGrouping or SpaceGrouping);
         if ((consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
-                or { Name: MinIfs or MaxIfs, Arguments.Count: 2 or 4 or 6 }
-                or { Name: "SUMIFS" or "AVERAGEIFS", Arguments.Count: 2 or 4 or 6 })
+                or { Name: MinIfs or MaxIfs or "SUMIFS" or "AVERAGEIFS", Arguments.Count: 2 or 4 or 6 }
+                || consumer is not null && fourth && (separator, grouping) is (ArabicDecimalPoint, SpaceGrouping))
             && localizedText && separator is not null && grouping is not null
             && call.NumberValueTextInput is { } typed && Unwrap(input) == (typed.Opening, typed.Opening + 1)
             && tokens[typed.Opening].Text == NativeCall("T", [typed.Reference]))
@@ -124,6 +125,7 @@ internal sealed partial class OpenFormula
             consumer.LocalizedTextNumericCriterion = (call.Opening, typed.Reference, native, separator, grouping);
             return native;
         }
+        if (fourth) { return null; }
         var text = LiteralToken(input);
         if (separator is not { Length: 3 } || grouping is not { Length: 3 } || text is not { Length: >= 5 })
         { return null; }
