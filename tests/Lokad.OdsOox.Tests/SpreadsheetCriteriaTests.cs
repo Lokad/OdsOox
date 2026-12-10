@@ -2529,16 +2529,18 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("MAXIFS", 1, "local", true)]
     [InlineData("SUMIFS", 2, "local", true)]
     [InlineData("AVERAGEIFS", 3, "local", true)]
-    [InlineData("SUMIFS", 0, "foreign", false)]
+    [InlineData("SUMIFS", 0, "foreign", true)]
+    [InlineData("AVERAGEIFS", 3, "foreign", true)]
+    [InlineData("SUMIFS", 0, "foreign-unaligned", false)]
     [InlineData("SUMIFS", 0, "unaligned", false)]
     [InlineData("SUMIFS", 0, "other grouping", false)]
     [InlineData("SUMIFS", 0, "row", false)]
     public async Task CalcLocalizedValueCriteriaKeepThreeOrderedThresholds(
         string function, int keyPosition, string profile, bool editable)
     {
-        var foreign = profile == "foreign";
+        var foreign = profile is "foreign" or "foreign-unaligned";
         var corner = profile == "row" ? "C2" : "C4";
-        var qualityCorner = profile == "unaligned" ? "B4" : corner;
+        var qualityCorner = profile is "unaligned" or "foreign-unaligned" ? "B4" : corner;
         var group = profile == "other grouping" ? "٬" : " ";
         var name = function is "MINIFS" or "MAXIFS" ? $"COM.MICROSOFT.{function}" : function;
         var key = $$"""{{Area("Amount keys", corner)}};NUMBERVALUE(T({{Input("$B$2")}});"٫";"{{group}}")""";
@@ -2575,12 +2577,30 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains($"{function}(", formula.Value);
-        Assert.Contains("""_xlfn.NUMBERVALUE(T($B$2),"٫"," ")""", formula.Value);
-        foreach (var threshold in new[] { "$D$2", "$E$2", "$G$2" })
+        if (foreign)
         {
-            Assert.Contains($"N({threshold})", formula.Value);
+            // Each editable sheet reference occurs once in the ownership LET.
+            // Reserve for 31 apostrophe-containing characters and the XLSX resave.
+            var renameGrowth = 0;
+            foreach (var (sheet, references) in new (string Name, int References)[]
+                { ("Values", 1), ("Amount keys", 1), ("Lower keys", 1), ("Upper keys", 1), ("Quality keys", 1), ("Inputs", 4) })
+            {
+                var bare = formula.Value.Split($"{sheet}!").Length - 1;
+                var quoted = formula.Value.Split($"'{sheet}'!").Length - 1;
+                Assert.Equal(references, bare + quoted);
+                renameGrowth += bare * (64 - sheet.Length) + quoted * (62 - sheet.Length);
+            }
+            Assert.InRange(formula.Value.Length + renameGrowth + 96, 1, 8192);
         }
-        Assert.InRange(formula.Value.Length + 96, 1, 8192);
+        else
+        {
+            Assert.Contains("""_xlfn.NUMBERVALUE(T($B$2),"٫"," ")""", formula.Value);
+            foreach (var threshold in new[] { "$D$2", "$E$2", "$G$2" })
+            {
+                Assert.Contains($"N({threshold})", formula.Value);
+            }
+            Assert.InRange(formula.Value.Length + 96, 1, 8192);
+        }
 
         string Area(string sheet, string end) => foreign ? $"['{sheet}'.A2:.{end}]" : $"[.A2:.{end}]";
         string Input(string address) => foreign ? $"['Inputs'.{address}]" : $"[.{address}]";

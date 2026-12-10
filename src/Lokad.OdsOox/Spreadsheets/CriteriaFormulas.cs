@@ -1289,7 +1289,8 @@ internal sealed partial class OpenFormula
         var areaReferences = exactFirst ? $"ISREF({exactRange})" : $"AND(ISREF({exactRange}),{orderedRangeReference})";
         var guarded = GuardCriteriaReference(areaReferences, sized);
         // The ordered threshold can supply the dominant error in either order. Keep parsing outside MAP.
-        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DecimalPoint, exact.Grouping, allocateName: null, bindOverflowPrefix: false);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DecimalPoint, exact.Grouping, allocateName: null,
+            bindOverflowPrefix: false, compactOrdinarySpace: false);
         var excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{guarded}))";
         // An exact-first formula observes deletion of the ordered range before a parse error.
         if (exactFirst) { excel = GuardCriteriaReference(orderedRangeReference, excel); }
@@ -1347,7 +1348,8 @@ internal sealed partial class OpenFormula
         const string shapeError = """VALUE("x")""";
         var size = $"AND({SameExtent(left)},{SameExtent(right)},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
         var count = scope.Finish($"IF({size},{MapCriteriaAreaCount(key, area, MatchAt)},{shapeError})", logical: false, out _);
-        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DecimalPoint, exact.Grouping, allocateName: null, bindOverflowPrefix: false);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DecimalPoint, exact.Grouping, allocateName: null,
+            bindOverflowPrefix: false, compactOrdinarySpace: false);
         var guardFirst = Threshold(first, Reference(firstRange, count));
         var laterExtent = $"AND(ROWS({secondRange})=ROWS({exactRange}),COLUMNS({secondRange})=COLUMNS({exactRange}))";
         var beforeFirst = Reference(exactRange, $"IF({laterExtent},{guardFirst},{shapeError})");
@@ -1453,7 +1455,7 @@ internal sealed partial class OpenFormula
         }
         var qualified = values?.Contains('!') == true || exact.Reference.Contains('!') || pairs.Any(pair => pair.Range.Contains('!')
             || pair.Ordered is { } ordered && ordered.Reference.Contains('!'));
-        if (call.Arguments.Count == 9 && (qualified || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column))
+        if (call.Arguments.Count == 9 && (area.First.Row == area.Last.Row || area.First.Column == area.Last.Column))
         { return null; }
 
         var binding = 0;
@@ -1531,7 +1533,8 @@ internal sealed partial class OpenFormula
         {
             result = reduction.Finish(MapCriteriaAreaCount(ranges[0], area, MatchAt), logical: false, out _);
         }
-        var parse = CompileLocalizedTextNumber(parsedReference, exact.DecimalPoint, exact.Grouping, Name, bindOverflowPrefix: qualified);
+        var parse = CompileLocalizedTextNumber(parsedReference, exact.DecimalPoint, exact.Grouping, Name, bindOverflowPrefix: qualified,
+            compactOrdinarySpace: qualified && call.Arguments.Count == 9);
         var excel = $"IF({rows}*{columns}<={Dimension(SheetGeometry.MaxRows)},{result},{shapeError})";
         // Read pairs from right to left. The latest ordered input gets the outer
         // error guard even when the parsed criterion is the final pair.

@@ -1002,9 +1002,9 @@ Live Calc `NUMBERVALUE(T(cell))` needs permission and uses ASCII digits with Ara
 The four value reductions take one or two thresholds and a separate value range.
 Ranges can be foreign and must start aligned and bounded. With Arabic decimal and
 ordinary space grouping, they also accept three thresholds over aligned, bounded
-local rectangles with at least two rows and two columns. At that arity, foreign
-or unequal ranges and row or column vectors keep their caches. Only numeric and
-logical keys match. Bold grouping choices qualify for shorter-count profiles. Value reductions,
+local or foreign rectangles with at least two rows and two columns. At that
+arity, unequal ranges and row or column vectors keep their caches. Only numeric
+and logical keys match. Bold grouping choices qualify for shorter-count profiles. Value reductions,
 three-threshold counts, qualified linear counts and shorter qualified counts leave room
 below 8,192 characters for saving and sheet renames. See [text conversion](#text-conversion)
 for precision.

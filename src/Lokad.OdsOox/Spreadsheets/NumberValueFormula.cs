@@ -27,7 +27,8 @@ internal sealed partial class OpenFormula
         var decimalPoint = scope.Bind("d", TextValue(Operand(1)));
         var raw = scope.Bind("x", Operand(0), GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]));
         var text = scope.Bind("t", TextValue(raw));
-        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: false, bindOverflowPrefix: false);
+        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: false,
+            bindOverflowPrefix: false, compactOrdinarySpace: false);
         // Calc bypasses text conversion for numeric expressions, but dereferences a cell as text.
         var result = $"IF(ISERROR({raw}),{raw},IF(AND(ISNUMBER({raw}),NOT(ISREF({raw}))),{raw},{parsed}))";
         if (arity > 1)
@@ -52,20 +53,11 @@ internal sealed partial class OpenFormula
     }
 
     private static string BindNumberValueText(LetScope scope, string text, string decimalPoint, string group, bool fixedLocalizedSeparators,
-        bool bindOverflowPrefix)
+        bool bindOverflowPrefix, bool compactOrdinarySpace)
     {
-        var pointFound = $"ISNUMBER(FIND({decimalPoint},{text}))";
-        var hasPoint = scope.Bind("h", fixedLocalizedSeparators ? pointFound : $"AND({decimalPoint}<>\"\",{pointFound})");
-        var integer = scope.Bind("i", $"IF({hasPoint},_xlfn.TEXTBEFORE({text},{decimalPoint}),{text})");
-        var groupRemoved = $"SUBSTITUTE({integer},{group},\"\")";
-        if (!fixedLocalizedSeparators)
-        {
-            // Quoting the character class keeps grouping characters literal, including \E.
-            var groupPattern = scope.Bind("p", $"\"[\\Q\"&{EscapeQuote(group)}&\"\\E]\"");
-            groupRemoved = $"IF({group}=\"\",{integer},IF(OR(LEN({group})=1,AND(LEN({group})=2,_xlfn.UNICODE({group})>65535)),"
-                + $"{groupRemoved},_xlfn.REGEXREPLACE({integer},{groupPattern},\"\")))";
-        }
-        var ungrouped = scope.Bind("u", groupRemoved + $"&IF({hasPoint},{decimalPoint}&_xlfn.TEXTAFTER({text},{decimalPoint}),\"\")");
+        // Whitespace removal below also removes the ordinary grouping space.
+        // Splitting around the decimal first would produce the same cleaned text.
+        var ungrouped = compactOrdinarySpace && group == SpaceGrouping ? text : BindUngrouped();
         var clean = scope.Bind("c", $"_xlfn.REGEXREPLACE({ungrouped},\"[\\x09\\x0a\\x0d ]\",\"\")");
         var body = scope.Bind("b", $"_xlfn.REGEXREPLACE({clean},\"%+\\z\",\"\")");
         // A sign and the integer digits take precedence when the decimal separator
@@ -86,15 +78,32 @@ internal sealed partial class OpenFormula
         var value = fixedDotDecimal ? validated : $"IF({unexpectedPoint},#VALUE!,{validated})";
         return $"IF({text}=\"\",#VALUE!,{value})";
 
+        string BindUngrouped()
+        {
+            var pointFound = $"ISNUMBER(FIND({decimalPoint},{text}))";
+            var hasPoint = scope.Bind("h", fixedLocalizedSeparators ? pointFound : $"AND({decimalPoint}<>\"\",{pointFound})");
+            var integer = scope.Bind("i", $"IF({hasPoint},_xlfn.TEXTBEFORE({text},{decimalPoint}),{text})");
+            var groupRemoved = $"SUBSTITUTE({integer},{group},\"\")";
+            if (!fixedLocalizedSeparators)
+            {
+                // Quoting the character class keeps grouping characters literal, including \E.
+                var groupPattern = scope.Bind("p", $"\"[\\Q\"&{EscapeQuote(group)}&\"\\E]\"");
+                groupRemoved = $"IF({group}=\"\",{integer},IF(OR(LEN({group})=1,AND(LEN({group})=2,_xlfn.UNICODE({group})>65535)),"
+                    + $"{groupRemoved},_xlfn.REGEXREPLACE({integer},{groupPattern},\"\")))";
+            }
+            return scope.Bind("u", groupRemoved + $"&IF({hasPoint},{decimalPoint}&_xlfn.TEXTAFTER({text},{decimalPoint}),\"\")");
+        }
+
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
     }
 
     private static string CompileLocalizedTextNumber(string reference, string decimalPoint, string grouping,
-        Func<string>? allocateName, bool bindOverflowPrefix)
+        Func<string>? allocateName, bool bindOverflowPrefix, bool compactOrdinarySpace)
     {
         var scope = new LetScope(NumberValueBindingPrefix, nested: false, allocateName);
         var text = scope.Bind("t", $"T({reference})");
-        var parsed = BindNumberValueText(scope, text, decimalPoint, grouping, fixedLocalizedSeparators: true, bindOverflowPrefix);
+        var parsed = BindNumberValueText(scope, text, decimalPoint, grouping, fixedLocalizedSeparators: true,
+            bindOverflowPrefix, compactOrdinarySpace);
         return scope.Finish($"IF(ISERROR({text}),{text},{parsed})", logical: false, out _);
     }
 
