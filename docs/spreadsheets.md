@@ -1412,7 +1412,7 @@ be foreign except for same-row adjacent 1904 intervals.
 | Same-row adjacent | 1904 singletons and single-column groups. Default-calendar singletons deny blanks. |
 | Farther on the same row | Either calendar, blanks denied. |
 | Earlier row | Blank-denied 1904 singletons and single-column groups. Both operators track edits. |
-| Later row | 1904 singleton with no competing row-offset interval. Deny blanks for same-column or diagonal inclusion/exclusion. Allow blanks only for inclusion, one or two rows down and two columns to either side. Either order tracks edits with permission. |
+| Later row | 1904 singleton with no competing row-offset interval. Deny blanks for same-column or diagonal inclusion/exclusion. Allow blanks only for inclusion with a bound one or two rows down and two columns to either side, or two rows down and one column right. Either order tracks edits with permission. |
 
 Earlier/later-row profiles track copies, inserts (source-axis for later rows) and
 renames using source-sheet geometry. Blank-denied 1904 adjacent `notBetween` singletons
