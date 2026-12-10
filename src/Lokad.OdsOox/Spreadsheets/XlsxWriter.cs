@@ -388,6 +388,9 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                             || cell.Kind == CellKind.Currency && cell.Currency == "USD")
                         || cell.Kind == CellKind.Number && cell.Formula is { LocalReferenceArithmetic: true }))
                 { style = styles.ExplicitNamedNumberFont(own, columnStyle, style, cell.Kind, cell.Formula is not null); }
+                if (format.Style is null && (cell.Style ?? columnStyle) is { } audOwner
+                    && cell.Kind == CellKind.Currency && cell.Currency == "AUD")
+                { style = styles.InheritNamedAustralianDollarPicture(audOwner, style); }
                 if (multiline) { style = styles.MultilineStyle(style); }
                 // The complete property cascade is serialized as a native cell format.
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(style))).ConfigureAwait(false);

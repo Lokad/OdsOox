@@ -106,6 +106,7 @@ automatic or ungrouped named pictures, except as specified.
 | en-US, en-GB | Cents can reserve closing-parenthesis width in nonnegatives. Named grouped British cents also allow a bare exact-zero en dash. | — |
 | en-GB, en-IE | Leading £ on ungrouped pounds or cents with either grouping. Leading € on Irish cents with either grouping. | — |
 | en-AU, cs-CZ | Whole amounts and cents with plain/red leading minus. Tight `$` or spaced `Kč` suffix, respectively. Matched signs share scope. | Grouping or cents |
+| en-AU AUD | Named ungrouped whole amounts with matching explicit en-AU `$`, red parentheses and numeric zero. Excel keeps inherited picture edits live for named cells and named column defaults. Calc XLSX saves fix the inherited picture as direct cell formatting, so this inheritance requires loss permission. | — |
 | ar-AE AED, ar-EG EGP, ar-MA MAD | Grouped automatic or named worksheet whole amounts/cents with matching currency selectors and precision. RTL-marked prefixes take an ordinary space. A trailing space and minus can be red. Calc XLSX resave can alter grouping/precision. | All |
 | en-CA, es-MX | Leading local dollar/peso on cents with either grouping. Named en-CA worksheet whole amounts/cents keep red parentheses and numeric zero or dollar plus en dash. Cents can reserve closing width in positive/zero sections. | — |
 | de-CH | Spaced `CHF` and cents. Named red parentheses allow independent grouping and `CHF –` at zero. | Grouping or named dash |

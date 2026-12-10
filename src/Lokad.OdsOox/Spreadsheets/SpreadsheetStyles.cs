@@ -132,6 +132,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedNamedNumberPictureInheritance;
     private bool reportedNamedColumnPictureInheritance;
     private bool reportedNamedPaintPictureInheritance;
+    private bool reportedNamedAudPictureInheritance;
     private bool reportedNamedFillInheritance;
     private bool reportedNamedLeftBorderBoundary;
     private bool reportedEqualBottomInheritance;
@@ -683,7 +684,10 @@ internal sealed class SpreadsheetStyles : IDisposable
                 }
             }
         }
-        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont, namedPaint, equalBottomIndex)));
+        var ownsNamedAustralianDollarPicture = definition.NamedId is > 0 && definition.Patch.DataStyle is not null
+            && conditional is null && formats.Values[format].NumberFormat is { Id: >= 164, Kind: NumberFormatKind.Currency } money
+            && Numbers.Pictures[money.Id - 164] is { StandardCode: """[$$-C09]0;[RED]\([$$-C09]0\)""", ExtendedCode: null };
+        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont, namedPaint, equalBottomIndex, ownsNamedAustralianDollarPicture)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
@@ -733,6 +737,22 @@ internal sealed class SpreadsheetStyles : IDisposable
         var binding = bindings.Values[row.Id];
         if (!calcProducer || binding.NamedBase is not { } basis || basis == 0) { return format; }
         return CompleteFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
+    }
+
+    public int InheritNamedAustralianDollarPicture(CellStyleReference style, int format)
+    {
+        var binding = bindings.Values[style.Id];
+        var current = formats.Values[format];
+        if (!binding.OwnsNamedAustralianDollarPicture || binding.NamedBase is not { } basis || current.BaseStyle != basis
+            || current.NumberFormat != formats.Values[namedStyles[basis].Format].NumberFormat)
+        { return format; }
+
+        if (!reportedNamedAudPictureInheritance)
+        {
+            context.Unsupported("Calc saves this inherited Australian dollar picture as a direct cell picture in XLSX. Later edits to the named style's number picture do not update those saved cells.");
+            reportedNamedAudPictureInheritance = true;
+        }
+        return InternFormat(current with { InheritNamedPicture = true });
     }
 
     public int ExplicitNamedNumberFont(CellStyleReference style, CellStyleReference? column, int format, CellKind kind, bool arithmeticFormula)
@@ -1444,7 +1464,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8, LocalLeftBorder = 16 }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional,
-        NamedNumberFont NamedNumberFont, NamedPaint NamedPaint, int? EqualBottomIndex);
+        NamedNumberFont NamedNumberFont, NamedPaint NamedPaint, int? EqualBottomIndex, bool OwnsNamedAustralianDollarPicture);
 
     private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
     {

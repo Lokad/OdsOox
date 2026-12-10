@@ -40,6 +40,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool WorksheetOnlyComposite { get; set; }
     public bool ThresholdAtOne { get; init; }
     public bool JapaneseLeadingMinus { get; init; }
+    public bool AustralianWholeParentheses { get; init; }
     public bool RejectedPair { get; init; }
     public char CurrencyPrefixSpace { get; init; }
     public string? ClosingParenthesisWidthDiagnostic { get; set; }
@@ -218,6 +219,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || nonnegative.ExplicitPercentSign || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
                 || nonnegative.CurrencyPrefixSpace != sign.CurrencyPrefixSpace) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
+            if (sign.AustralianWholeParentheses && (differentMasks || nonnegative.VolatileDiagnostic is null)) { continue; }
             var swedishMixedGrouping = differentMasks && (definition.Kind, sign.LocaleId, nonnegative.Mask, sign.Mask)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00" or "#,##0.00", "0.00" or "#,##0.00");
             var hasParenthesisReserve = nonnegative.ClosingParenthesisWidthDiagnostic is not null;
@@ -370,7 +372,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     || currencySignProfile is { Layout: CurrencySignLayout.LeadingMinus or CurrencySignLayout.LeadingMinusWithSpacedPrefix
                         or CurrencySignLayout.LeadingMinusWithSpacedSuffix }
                     || leadingMinusSuffixCurrency || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
-                        or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
+                        or OdsNumberStyleReader.MalayLocale
+                    || currencyLocale == OdsNumberStyleReader.AustralianEnglishLocale && !sign.AustralianWholeParentheses
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
                 _ when southAfricanRand => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\-{body}",
                 _ when israeliShekel => $"{locale}\\ {positiveBody};{negativeColor}{locale}\" -\"{body}",

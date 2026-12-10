@@ -1432,6 +1432,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             var japaneseLeadingMinus = (kind, locale) is (NumberFormatKind.Currency, JapaneseLocale)
                 && signMaps == 1 && mainCode == "\"-\"" + body;
+            if (signProfile && scope == StyleScope.Named && (kind, locale, signMask) is
+                (NumberFormatKind.Currency, AustralianEnglishLocale, "0")
+                && regionalCurrencySymbols == 1 && fill is null && parenthesisWidthDiagnostic is null
+                && signMaps == 1 && signColors == 1 && sectionColor == NumberSectionColor.Red
+                && volatileDiagnostic is null && nonnegativeStyle is not null && mainCode == "\"(\"" + body + "\")\"")
+            {
+                return new(signMask, locale, nonnegativeStyle, sectionColor, context.Part, null, null)
+                    { WorksheetOnlyComposite = true, AustralianWholeParentheses = true };
+            }
             var permitsUnpaintedNegative = sectionColor == NumberSectionColor.None
                 && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale or HebrewLocale
                     or CzechLocale or SouthAfricanEnglishLocale or MainlandChineseLocale or ArgentineSpanishLocale

@@ -1734,6 +1734,96 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("0", false, false, "AU", "AU", true, true, true, true)]
+    [InlineData("0", false, false, "AU", "NZ", true, true, true, false)]
+    [InlineData("0", false, false, "US", "AU", true, true, true, false)]
+    [InlineData("0", true, true, "AU", "AU", true, true, true, false)]
+    [InlineData("0", true, false, "AU", "AU", true, true, true, false)]
+    [InlineData("2", false, false, "AU", "AU", true, true, true, false)]
+    [InlineData("0", false, false, "AU", "AU", false, true, true, false)]
+    [InlineData("0", false, false, "AU", "AU", true, false, false, false)]
+    [InlineData("0", false, false, "AU", "AU", true, true, false, false)]
+    [InlineData("0", false, false, "AU", "AU", true, false, true, false)]
+    public Task NamedAustralianWholeDollarRedParenthesesRequireExplicitMatchingSections(string precision,
+        bool positiveGrouped, bool negativeGrouped, string positiveCountry, string negativeCountry, bool red,
+        bool positiveNamed, bool negativeNamed, bool qualified) =>
+        AssertCurrencySignPair("en", "AU", "AUD", precision, positiveGrouped, negativeGrouped, positiveCountry, "$",
+            "en", negativeCountry, "$", red, qualified ? """[$$-C09]0;[RED]\([$$-C09]0\)""" : null,
+            default, false, null, (positiveNamed, negativeNamed), ("(", ")"));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedAustralianWholeDollarPictureRequiresPermissionForCalcResave(bool columnDefault)
+    {
+        const string expected = """[$$-C09]0;[RED]\([$$-C09]0\)""";
+        const string expectedLoss = "Calc saves this inherited Australian dollar picture as a direct cell picture in XLSX. Later edits to the named style's number picture do not update those saved cells.";
+        const string amount = """
+            <number:currency-symbol number:language="en" number:country="AU">$</number:currency-symbol>
+            <number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1"/>
+            """;
+        const string named = $"""
+            <office:styles>
+              <number:currency-style style:name="Nonnegative" style:volatile="true" number:language="en" number:country="AU">
+                {amount}
+              </number:currency-style>
+              <number:currency-style style:name="AustralianWhole" number:language="en" number:country="AU">
+                <style:text-properties fo:color="#ff0000"/><number:text>(</number:text>{amount}<number:text>)</number:text>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:currency-style>
+              <style:style style:name="Owner" style:family="table-cell" style:data-style-name="AustralianWhole"/>
+            </office:styles>
+            """;
+        const string automatic = """
+            <office:automatic-styles>
+              <style:style style:name="Direct" style:family="table-cell" style:parent-style-name="Owner" style:data-style-name="AustralianWhole"/>
+            </office:automatic-styles>
+            """;
+        var columns = columnDefault
+            ? """<table:table-column table:default-cell-style-name="Owner" table:number-columns-repeated="3"/>"""
+            : "";
+        var ownerCell = columnDefault ? "" : """ table:style-name="Owner" """;
+        using var source = SpreadsheetStyleTests.Package(named, automatic, $"""
+            <table:table table:name="Amounts">{columns}<table:table-row>
+              <table:table-cell{ownerCell} office:value-type="currency" office:currency="AUD" office:value="531.5"/>
+              <table:table-cell{ownerCell} office:value-type="currency" office:currency="AUD" office:value="-531.5" table:formula="of:=-[.A1]"/>
+              <table:table-cell table:style-name="Direct" office:value-type="currency" office:currency="AUD" office:value="-531.5"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(expectedLoss, Assert.Single(sink.Diagnostics).Message);
+
+        source.Position = 0;
+        output.SetLength(0);
+        output.Position = 0;
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(expectedLoss, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "531.5", "-531.5", "-531.5" }, cells.Select(c => (string?)c.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[1].Element(Main + "f"));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal(expected, Code(zip, cell));
+            Assert.Equal("AUD", (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency"));
+        });
+        var styles = Read(zip, "xl/styles.xml");
+        var xfs = styles.Descendants(Main + "cellXfs").Single().Elements(Main + "xf").ToArray();
+        var native = cells.Select(c => xfs[(int)c.Attribute("s")!]).ToArray();
+        Assert.Equal(new[] { "0", "0", "1" }, native.Select(xf => (string?)xf.Attribute("applyNumberFormat")));
+        var owner = Assert.Single(styles.Descendants(Main + "cellStyle"),
+            style => (string?)style.Attribute("name") == "Owner");
+        Assert.All(native, xf => Assert.Equal((int)owner.Attribute("xfId")!, (int)xf.Attribute("xfId")!));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData(true, true, "NL", "€", "2", true, " ", null, "-", true, true, true)]
     [InlineData(false, false, "NL", "€", "2", true, " ", null, "-", true, true, true)]
     [InlineData(true, true, "NL", "€", "2", false, " ", null, "-", true, true, true)]
